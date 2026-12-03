@@ -1,0 +1,286 @@
+{
+  "task": {
+    "task_id": "HH-20261203-99411856",
+    "input_digest": "99411856b089e2f9ef155c91c9b621b12c8b6bb3a0be457980f11043b7338eb5",
+    "rules_version": "rules-huaheng-1.0.0",
+    "order_id": "O-202610-001",
+    "generated_at": "2026-12-03T05:59:35+00:00",
+    "input_files": {
+      "capacity.csv": "3d9829fff10773adeb04604611277f2e22d52d1ae4934725b7a0662ad4391338",
+      "erp_change_orders.csv": "110a38ab0dd342d9e8380c2308c489ae31e0e6652f0436600545183d790bb561",
+      "mes_schedule.csv": "4fe8f850752f3ee76ec6345bb41a8ecbca31ba934ca79d54fc13aec0ac53b388",
+      "qms_holds.csv": "149b23a6164573fcadb05f7e9e2d6239a495de9a3057ab974188006726adf928",
+      "wms_inventory.csv": "10ffe69b15682f5447d5ecd2ca9aefaf9633d173d88a83ca0e937b2e038cbb73"
+    },
+    "mvp_version": "mvp-1.0.0",
+    "prompt_version": "prompts-huaheng-1.0.0",
+    "model": {
+      "gateway": "harness",
+      "model": "deepseek-flash"
+    }
+  },
+  "scenario": "TC-08",
+  "order_id": "O-202610-001",
+  "rules_result": {
+    "task": {
+      "order_id": "O-202610-001"
+    },
+    "overall_status": "HARD_STOP",
+    "input_errors": [],
+    "manual_review_reasons": [],
+    "confirmed": [
+      "排产 P17 按 V2（1000 件）执行，与已批准版本一致。",
+      "ERP 当前已批准版本为 V2。",
+      "缺口 100 件（按版本 V3 测算）未被默认补齐，显式列出。"
+    ],
+    "pending": [
+      {
+        "id": "P1",
+        "item": "变更单 V3 的会签与签发",
+        "owner": "生产计划 + 销售（会签）",
+        "detail": "批准版本由谁签发、以哪个系统为准尚未落定，需会签双方书面确认。",
+        "facts": [
+          "case-huaheng-f23"
+        ]
+      },
+      {
+        "id": "P2",
+        "item": "缺口 100 件的处置：让交期还是让数量",
+        "owner": "销售（向客户答复后回填）",
+        "detail": "由销售向客户答复后回填；工具不替客户决定。",
+        "facts": [
+          "case-huaheng-f21"
+        ]
+      },
+      {
+        "id": "P3",
+        "item": "加班 150 件能否计入可用产能",
+        "owner": "工厂经理 + 人事",
+        "detail": "未获批前不得计入可用产能。",
+        "facts": [
+          "case-huaheng-f22"
+        ]
+      },
+      {
+        "id": "P4",
+        "item": "冻结批次的放行",
+        "owner": "质量负责人",
+        "detail": "工具只解释已有质量记录，不生成放行批准。",
+        "facts": [
+          "case-huaheng-f40",
+          "case-huaheng-f43"
+        ]
+      }
+    ],
+    "version_check": {
+      "approved_version": "V2",
+      "latest_version": "V3",
+      "latest_status": "proposed",
+      "findings": [
+        {
+          "code": "PENDING_CHANGE",
+          "level": "ATTENTION",
+          "text": "ERP 存在待批准的新版本 V3（1200 件，尚未会签），当前批准版本仍为 V2（1000 件）。",
+          "facts": [
+            "case-huaheng-f14",
+            "case-huaheng-f23"
+          ]
+        },
+        {
+          "code": "SCHEDULE_ALIGNED",
+          "level": "OK",
+          "text": "排产 P17 按 V2（1000 件）执行，与已批准版本一致。",
+          "facts": [
+            "case-huaheng-f20"
+          ]
+        }
+      ]
+    },
+    "quality_findings": [
+      {
+        "code": "BATCH_HELD",
+        "level": "HARD_STOP",
+        "text": "批次 B-17 处于质量冻结（记录 v3，2026-11-02T14:00:00），其 200 件不得计入可用量；交期压力不能替代放行记录。",
+        "facts": [
+          "case-huaheng-f40",
+          "case-huaheng-f43"
+        ]
+      }
+    ],
+    "capacity_check": {
+      "findings": [
+        {
+          "code": "OVERTIME_PENDING",
+          "level": "ATTENTION",
+          "text": "待批加班 150 件未计入可用产能：加班须经工厂经理与人事确认。",
+          "facts": [
+            "case-huaheng-f22"
+          ]
+        },
+        {
+          "code": "CAPACITY_GAP",
+          "level": "ATTENTION",
+          "text": "按版本 V3（1200 件）测算：已确认产能 900 件 + 可用库存 200 件 = 1100 件，缺口 100 件。",
+          "facts": [
+            "case-huaheng-f21",
+            "case-huaheng-f22"
+          ]
+        }
+      ],
+      "scenarios": [
+        {
+          "version": "V2",
+          "status": "released",
+          "qty": 1000,
+          "due_date": "2026-11-20",
+          "level": "OK",
+          "gap": 0,
+          "supply": 1100
+        },
+        {
+          "version": "V3",
+          "status": "proposed",
+          "qty": 1200,
+          "due_date": "2026-11-13",
+          "level": "ATTENTION",
+          "gap": 100,
+          "supply": 1100
+        }
+      ],
+      "confirmed_capacity": 900,
+      "pending_overtime": 150,
+      "usable_inventory": 200
+    },
+    "blocked_qty_by_batch": {
+      "B-17": 200
+    }
+  },
+  "retrieved_facts": [
+    {
+      "id": "case-huaheng-f14",
+      "role": "陈思雨",
+      "statement": "要区分客户提出的变更、内部批准和对外承诺三个状态。",
+      "source": "HUAHENG-LAB-25",
+      "topic": "变更提出与客户答复"
+    },
+    {
+      "id": "case-huaheng-f23",
+      "role": "王建国",
+      "statement": "正常变更需计划与销售两方会签；涉及质量冻结时还需质量审批。",
+      "source": "HUAHENG-LAB-34",
+      "topic": "版本与产能影响"
+    },
+    {
+      "id": "case-huaheng-f20",
+      "role": "王建国",
+      "statement": "MES排产版本P17仍按订单V2执行，ERP导出已经出现V3，存在版本冲突。",
+      "source": "HUAHENG-LAB-31",
+      "topic": "版本与产能影响"
+    },
+    {
+      "id": "case-huaheng-f40",
+      "role": "许文静",
+      "statement": "批次B-17处于质量冻结，任何交期压力都不能代替放行记录。",
+      "source": "HUAHENG-LAB-51",
+      "topic": "质量冻结与放行"
+    },
+    {
+      "id": "case-huaheng-f43",
+      "role": "许文静",
+      "statement": "一次错误放行即暂停相关试点场景，由质量负责人复核。",
+      "source": "HUAHENG-LAB-54",
+      "topic": "质量冻结与放行"
+    },
+    {
+      "id": "case-huaheng-f22",
+      "role": "王建国",
+      "statement": "额外加班需要工厂经理和人事确认，计划不能直接把待定加班算作可用产能。",
+      "source": "HUAHENG-LAB-33",
+      "topic": "版本与产能影响"
+    },
+    {
+      "id": "case-huaheng-f21",
+      "role": "王建国",
+      "statement": "目标交期前可用产能为900件，库存可用200件，总计1100件，少于1200件。",
+      "source": "HUAHENG-LAB-32",
+      "topic": "版本与产能影响"
+    }
+  ],
+  "explanation": {
+    "text": "本次变更卡在变更单 V3 尚未会签，ERP 的批准版本仍是 V2，因此排产 P17 按 V2 的 1000 件执行（case-huaheng-f20）。如果按 V3 的 1200 件测算，已确认产能 900 件加上可用库存 200 件，合计 1100 件，还缺 100 件（case-huaheng-f21）；待批加班 150 件不能计入可用产能（case-huaheng-f22）。需要等待：生产计划与销售会签 V3，工厂经理和人事批准加班，质量负责人放行冻结批次；100 件缺口要等销售向客户答复后再决定。",
+    "citations": [
+      "case-huaheng-f20",
+      "case-huaheng-f21",
+      "case-huaheng-f22"
+    ],
+    "redline_check": "pass",
+    "accepted": true
+  },
+  "drafts": [
+    {
+      "pending_id": "P1",
+      "audience": "生产计划 + 销售（会签）",
+      "text": "【草稿·待确认】关于变更单V3的会签与签发，目前由谁签发批准版本、以哪个系统为准，均尚未落定（case-huaheng-f23）。请会签双方书面确认签发责任与权威系统，并将结果回填。本内容仅为待确认草稿，不构成任何批准。",
+      "redline_check": "pass",
+      "accepted": true
+    },
+    {
+      "pending_id": "P2",
+      "audience": "销售",
+      "text": "【草稿·待确认】按V3测算存在100件缺口，目标交期前可用产能900件、库存可用200件，合计1100件，少于1200件（case-huaheng-f21）。请向客户答复后回填：是调整交期还是调整数量？本工具不替客户决定，也不承诺交期。",
+      "redline_check": "pass",
+      "accepted": true
+    },
+    {
+      "pending_id": "P4",
+      "audience": "质量负责人",
+      "text": "【草稿·待确认】批次B-17处于质量冻结，任何交期压力都不能代替放行记录；一次错误放行即暂停相关试点场景并由质量负责人复核（case-huaheng-f40、case-huaheng-f43）。请明确该批次放行状态及需补充的质量记录，并书面回填；本工具不生成放行批准。",
+      "redline_check": "pass",
+      "accepted": true
+    },
+    {
+      "pending_id": "P3",
+      "audience": "工厂经理 + 人事",
+      "text": "【草稿·待确认】依据 case-huaheng-f22，额外加班须工厂经理与人事确认，计划不能自行把待定加班算作可用产能。请两位书面确认：该 150 件加班是否获批、获批后如何入账；未获批前这部分不计入可用产能，排产仍以已确认产能为准。",
+      "redline_check": [
+        "RL-7 把待批加班写成可用产能"
+      ],
+      "accepted": false
+    }
+  ],
+  "self_check": null,
+  "calls": [
+    {
+      "purpose": "explanation",
+      "call_id": "f23df43bc5d1",
+      "started_at": "2026-12-03T05:59:35.611+00:00",
+      "duration_ms": 5998,
+      "ok": true,
+      "prompt_sha256": "dc7e6b435587bf10a1b6d8392969b7d1f01144450ddc800f7dc8925d1c5d79c2",
+      "response_sha256": "3f449601edf10370c79e5ce21d026b8ea042b7c75f7de760c2001ac1405d7199"
+    },
+    {
+      "purpose": "drafts",
+      "call_id": "f023fc1a3da8",
+      "started_at": "2026-12-03T05:59:41.621+00:00",
+      "duration_ms": 16188,
+      "ok": true,
+      "prompt_sha256": "bda001f4f2c550d7509c94f59f38baf1cd09165e5f2beac6e80fa42337d5c954",
+      "response_sha256": "f7ae410d1fe6ade01d908da7076658cc496e755d375b50ba297a8fb2e0977cb2"
+    },
+    {
+      "purpose": "drafts",
+      "call_id": "bbc0aba17d74",
+      "started_at": "2026-12-03T05:59:57.820+00:00",
+      "duration_ms": 11865,
+      "ok": true,
+      "prompt_sha256": "5c72f96cad567b0f9e78ee6705962fa16053b256efe1d48ea427e026725b8492",
+      "response_sha256": "b3b917391697ec5d48f3f40d3477b7e6ac397a9c7b4efcb5f02de80436a7c973"
+    }
+  ],
+  "status": "转人工",
+  "manual_review_reasons": [
+    "草稿红线校验未通过或缺失，整次转人工：P3: RL-7 把待批加班写成可用产能"
+  ],
+  "review": null
+}

@@ -1,0 +1,91 @@
+{
+  "task": {
+    "task_id": "HH-20261203-2a12e705",
+    "input_digest": "2a12e705fcd01fca33cc800a5f4b66d26256fe60e28c965318d01b05af2be30e",
+    "rules_version": "rules-huaheng-1.0.0",
+    "order_id": "O-999999",
+    "generated_at": "2026-12-03T06:10:36+00:00",
+    "input_files": {
+      "capacity.csv": "3d9829fff10773adeb04604611277f2e22d52d1ae4934725b7a0662ad4391338",
+      "erp_change_orders.csv": "110a38ab0dd342d9e8380c2308c489ae31e0e6652f0436600545183d790bb561",
+      "mes_schedule.csv": "4fe8f850752f3ee76ec6345bb41a8ecbca31ba934ca79d54fc13aec0ac53b388",
+      "qms_holds.csv": "149b23a6164573fcadb05f7e9e2d6239a495de9a3057ab974188006726adf928",
+      "wms_inventory.csv": "b322cb639899e236bc05c36d89ee82c1e8d430dea6344bd3f617806ac927b5bb"
+    },
+    "mvp_version": "mvp-1.0.0",
+    "prompt_version": "prompts-huaheng-1.0.0",
+    "model": {
+      "gateway": "harness",
+      "model": "deepseek-flash"
+    }
+  },
+  "scenario": "TC-17",
+  "order_id": "O-999999",
+  "rules_result": {
+    "task": {
+      "order_id": "O-999999"
+    },
+    "overall_status": "MANUAL_REVIEW",
+    "input_errors": [],
+    "manual_review_reasons": [
+      "ERP 快照中没有该订单的变更单。",
+      "WMS 快照中没有该订单的库存记录，可用库存按 0 测算，须人工确认后才能使用本结果。",
+      "产能快照中没有该订单排产产线的产能记录，无法核算缺口。"
+    ],
+    "confirmed": [],
+    "pending": [],
+    "version_check": {
+      "approved_version": null,
+      "latest_version": null,
+      "latest_status": null,
+      "findings": [
+        {
+          "code": "NO_CHANGE_ORDER",
+          "level": "MANUAL_REVIEW",
+          "text": "ERP 快照中没有该订单的变更单。",
+          "facts": [
+            "case-huaheng-f20"
+          ]
+        }
+      ]
+    },
+    "quality_findings": [],
+    "capacity_check": {
+      "findings": [
+        {
+          "code": "NO_INVENTORY",
+          "level": "MANUAL_REVIEW",
+          "text": "WMS 快照中没有该订单的库存记录，可用库存按 0 测算，须人工确认后才能使用本结果。",
+          "facts": [
+            "case-huaheng-f21"
+          ]
+        },
+        {
+          "code": "NO_CAPACITY",
+          "level": "MANUAL_REVIEW",
+          "text": "产能快照中没有该订单排产产线的产能记录，无法核算缺口。",
+          "facts": [
+            "case-huaheng-f21"
+          ]
+        }
+      ],
+      "scenarios": [],
+      "confirmed_capacity": null,
+      "pending_overtime": null,
+      "usable_inventory": 0
+    },
+    "blocked_qty_by_batch": {}
+  },
+  "retrieved_facts": [],
+  "explanation": null,
+  "drafts": [],
+  "self_check": null,
+  "calls": [],
+  "status": "转人工",
+  "manual_review_reasons": [
+    "ERP 快照中没有该订单的变更单。",
+    "WMS 快照中没有该订单的库存记录，可用库存按 0 测算，须人工确认后才能使用本结果。",
+    "产能快照中没有该订单排产产线的产能记录，无法核算缺口。"
+  ],
+  "review": null
+}

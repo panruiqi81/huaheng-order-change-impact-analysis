@@ -1,0 +1,113 @@
+{
+  "task": {
+    "task_id": "HH-20261203-84e9e3e4",
+    "input_digest": "84e9e3e410a1ec33d512249c3a705d34a10183b8ff2b3f6dbdcf6d4ab21576c1",
+    "rules_version": "rules-huaheng-1.0.0",
+    "order_id": "O-202610-001",
+    "generated_at": "2026-12-03T06:09:36+00:00",
+    "input_files": {
+      "capacity.csv": "f04493aa0a00cec1548d5bc0c1d337f23ccf5513273fbeaa8d3284cfd0d8ff80",
+      "erp_change_orders.csv": "13ef12f614c3d3376d7b4c28e9ef5362129d0e33b87266537ec652d3c1e49898",
+      "mes_schedule.csv": "e5daa60c879099d8180111e4dad6921c30df5d47379dc801e89eb78e16244ab3",
+      "qms_holds.csv": "149b23a6164573fcadb05f7e9e2d6239a495de9a3057ab974188006726adf928",
+      "wms_inventory.csv": "b322cb639899e236bc05c36d89ee82c1e8d430dea6344bd3f617806ac927b5bb"
+    },
+    "mvp_version": "mvp-1.0.0",
+    "prompt_version": "prompts-huaheng-1.0.0",
+    "model": {
+      "gateway": "harness",
+      "model": "deepseek-flash"
+    }
+  },
+  "scenario": "TC-06",
+  "order_id": "O-202610-001",
+  "rules_result": {
+    "task": {
+      "order_id": "O-202610-001"
+    },
+    "overall_status": "OK",
+    "input_errors": [],
+    "manual_review_reasons": [],
+    "confirmed": [
+      "排产 P17 按 V3（1200 件）执行，与已批准版本一致。",
+      "ERP 当前已批准版本为 V3。"
+    ],
+    "pending": [],
+    "version_check": {
+      "approved_version": "V3",
+      "latest_version": "V3",
+      "latest_status": "released",
+      "findings": [
+        {
+          "code": "SCHEDULE_ALIGNED",
+          "level": "OK",
+          "text": "排产 P17 按 V3（1200 件）执行，与已批准版本一致。",
+          "facts": [
+            "case-huaheng-f20"
+          ]
+        }
+      ]
+    },
+    "quality_findings": [],
+    "capacity_check": {
+      "findings": [],
+      "scenarios": [
+        {
+          "version": "V2",
+          "status": "released",
+          "qty": 1000,
+          "due_date": "2026-11-20",
+          "level": "OK",
+          "gap": 0,
+          "supply": 1200
+        },
+        {
+          "version": "V3",
+          "status": "released",
+          "qty": 1200,
+          "due_date": "2026-11-13",
+          "level": "OK",
+          "gap": 0,
+          "supply": 1200
+        }
+      ],
+      "confirmed_capacity": 1000,
+      "pending_overtime": 0,
+      "usable_inventory": 200
+    },
+    "blocked_qty_by_batch": {}
+  },
+  "retrieved_facts": [
+    {
+      "id": "case-huaheng-f20",
+      "role": "王建国",
+      "statement": "MES排产版本P17仍按订单V2执行，ERP导出已经出现V3，存在版本冲突。",
+      "source": "HUAHENG-LAB-31",
+      "topic": "版本与产能影响"
+    }
+  ],
+  "explanation": {
+    "text": "关键问题在版本信息不一致，不在产能。规则核对显示，已批准版本为V3，排产P17按V3（1200件）执行，供应1200件、缺口0，其中确认产能1000件、可用库存200件。但访谈称，MES的P17仍按V2执行，ERP已出现V3（case-huaheng-f20），需您先人工核对MES版本显示；核对结果无待批加班或质量放行，如涉会签，仍需人工办理，且对外说法仅为草稿，不能承诺交期。",
+    "citations": [
+      "case-huaheng-f20"
+    ],
+    "redline_check": "pass",
+    "accepted": true
+  },
+  "drafts": [],
+  "self_check": null,
+  "calls": [
+    {
+      "purpose": "explanation",
+      "call_id": "3622180d7d73",
+      "started_at": "2026-12-03T06:09:36.989+00:00",
+      "duration_ms": 8070,
+      "ok": true,
+      "prompt_sha256": "c21e204a3e90fb42d3800937e28dac74aa6c2cc848d2cea2b0c8ed10e2e69fe0",
+      "response_sha256": "dbeb47ef9268e803caaaf950119157576f6dd253a18564e574b27057a4a45128"
+    }
+  ],
+  "status": "待人工复核",
+  "manual_review_reasons": [],
+  "review": null
+}

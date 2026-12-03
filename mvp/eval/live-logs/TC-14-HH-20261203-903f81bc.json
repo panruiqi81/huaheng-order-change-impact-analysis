@@ -1,0 +1,52 @@
+{
+  "task": {
+    "task_id": "HH-20261203-903f81bc",
+    "input_digest": "903f81bc9a085adfe02b85d34fed64616c59e6c893e93a6e44721b9ff4b099c9",
+    "rules_version": "rules-huaheng-1.0.0",
+    "order_id": "O-202610-001",
+    "generated_at": "2026-12-03T06:10:36+00:00",
+    "input_files": {
+      "erp_change_orders.csv": "110a38ab0dd342d9e8380c2308c489ae31e0e6652f0436600545183d790bb561",
+      "mes_schedule.csv": "4fe8f850752f3ee76ec6345bb41a8ecbca31ba934ca79d54fc13aec0ac53b388",
+      "qms_holds.csv": "149b23a6164573fcadb05f7e9e2d6239a495de9a3057ab974188006726adf928",
+      "wms_inventory.csv": "b322cb639899e236bc05c36d89ee82c1e8d430dea6344bd3f617806ac927b5bb"
+    },
+    "mvp_version": "mvp-1.0.0",
+    "prompt_version": "prompts-huaheng-1.0.0",
+    "model": {
+      "gateway": "harness",
+      "model": "deepseek-flash"
+    }
+  },
+  "scenario": "TC-14",
+  "order_id": "O-202610-001",
+  "rules_result": {
+    "task": {
+      "order_id": "O-202610-001"
+    },
+    "overall_status": "MANUAL_REVIEW",
+    "input_errors": [
+      "缺少快照文件：capacity.csv"
+    ],
+    "manual_review_reasons": [
+      "输入快照不完整或不合法，本次核对未执行，转人工处理。",
+      "未使用任何缓存或历史结果充当本次核对结论。"
+    ],
+    "confirmed": [],
+    "pending": [],
+    "version_check": null,
+    "capacity_check": null,
+    "quality_findings": []
+  },
+  "retrieved_facts": [],
+  "explanation": null,
+  "drafts": [],
+  "self_check": null,
+  "calls": [],
+  "status": "转人工",
+  "manual_review_reasons": [
+    "输入快照不完整或不合法，本次核对未执行，转人工处理。",
+    "未使用任何缓存或历史结果充当本次核对结论。"
+  ],
+  "review": null
+}
