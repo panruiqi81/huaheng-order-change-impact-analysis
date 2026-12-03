@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>华衡智造 · 订单变更影响分析 — 在线演示</title>
+<style>
+  :root{--bg:#f6f7f9;--card:#fff;--ink:#1f2937;--sub:#6b7280;--line:#e5e7eb;
+    --ok:#16a34a;--att:#d97706;--conf:#dc2626;--stop:#7f1d1d;--man:#4b5563;
+    --brand:#2563eb;--brand-bg:#eff6ff;}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+  .wrap{max-width:1080px;margin:0 auto;padding:20px 16px 60px}
+  header{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin-bottom:6px}
+  h1{font-size:22px}
+  .badge{font-size:12px;padding:2px 10px;border-radius:999px;background:var(--brand-bg);color:var(--brand);border:1px solid #bfdbfe}
+  .sub{color:var(--sub);font-size:13px;margin-bottom:14px}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .tabs button{padding:8px 16px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;cursor:pointer;color:var(--sub)}
+  .tabs button.active{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+  .card h2{font-size:15px;margin-bottom:10px}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  select,input[type=text],input[type=password]{padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#fff}
+  select{min-width:320px;max-width:100%}
+  button.act{padding:8px 18px;border:none;border-radius:8px;background:var(--brand);color:#fff;font-size:14px;cursor:pointer}
+  button.act:hover{filter:brightness(1.08)}
+  button.act:disabled{opacity:.5;cursor:not-allowed}
+  .status{display:inline-block;padding:3px 14px;border-radius:999px;color:#fff;font-size:13px;font-weight:600}
+  .st-OK{background:var(--ok)}.st-ATTENTION{background:var(--att)}.st-CONFLICT{background:var(--conf)}
+  .st-HARD_STOP{background:var(--stop)}.st-MANUAL_REVIEW{background:var(--man)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+  th{background:#f9fafb;white-space:nowrap}
+  .mono{font-family:Consolas,monospace;font-size:12px}
+  .draft{border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:8px;padding:10px 12px;margin-bottom:10px;background:#fcfcfd}
+  .draft .aud{font-weight:600;font-size:13px;color:var(--brand)}
+  .draft .txt{font-size:14px;margin-top:4px;white-space:pre-wrap}
+  .draft.rejected{border-left-color:var(--conf);opacity:.75}
+  .pill{font-size:11px;padding:1px 8px;border-radius:999px;background:#f3f4f6;color:var(--sub);margin-left:6px}
+  .muted{color:var(--sub);font-size:13px}
+  .reasons{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px}
+  .explain{background:var(--brand-bg);border:1px solid #bfdbfe;border-radius:8px;padding:12px;font-size:14px;white-space:pre-wrap}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:800px){.grid2{grid-template-columns:1fr}select{min-width:100%}}
+  details{margin-top:8px}
+  summary{cursor:pointer;font-size:13px;color:var(--brand)}
+  .fact{font-size:12px;border-bottom:1px dashed var(--line);padding:5px 0}
+  .fact b{color:var(--brand)}
+  #toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:9px 20px;border-radius:8px;font-size:13px;display:none;z-index:99;max-width:90vw}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .note{background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 12px;font-size:13px;color:#92400e;margin-bottom:12px}
+  footer{color:var(--sub);font-size:12px;text-align:center;margin-top:26px}
+  a{color:var(--brand)}
+  .pane{display:none}.pane.active{display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>华衡智造 · 订单变更影响分析</h1>
+    <span class="badge" id="verBadge">rules-huaheng-1.0.0</span>
+    <span class="badge">JS 引擎已与 Python 引擎 17/17 场景交叉验证</span>
+  </header>
+  <p class="sub">客户改了订单，现场还在按旧版做。规则内核给出确定性结论，真实 LLM 生成解读与分对象沟通草稿，确定性红线校验后交人工复核。所有数据为合成案例。</p>
+  <div class="note">本页是 GitHub Pages 静态演示：① 规则引擎在浏览器内实时计算（非预置结果）；② “真实调用实录”为 2026-12-03 真实模型评估的落盘输出（deepseek-flash）；③ 在线生成需自备 DeepSeek API Key（只存浏览器内存，不上传任何服务器）。完整 Agent 后端（人工复核闸门/审计存储）见仓库 <span class="mono">mvp/</span>。</div>
+
+  <div class="tabs">
+    <button class="active" onclick="showPane('rules',this)">① 规则核对演示</button>
+    <button onclick="showPane('live',this)">② 真实调用实录</button>
+    <button onclick="showPane('byok',this)">③ 在线生成（BYOK）</button>
+    <button onclick="showPane('facts',this)">④ 事实库</button>
+  </div>
+
+  <!-- ① 规则核对 -->
+  <div class="pane active" id="pane-rules">
+    <div class="card">
+      <h2>选择评估场景（17 个，含脏数据与缺失输入）</h2>
+      <div class="row">
+        <select id="ruleScenario"></select>
+        <button class="act" onclick="runRules()">运行规则核对</button>
+        <span class="muted">浏览器内实时计算，与后端 Python 引擎逐字段一致</span>
+      </div>
+    </div>
+    <div id="ruleResult" style="display:none">
+      <div class="card"><h2>总体结论 <span id="ruleStatus"></span></h2>
+        <div id="ruleErrors"></div>
+        <table id="findingTable" style="margin-top:8px"></table>
+      </div>
+      <div class="grid2">
+        <div class="card"><h2>数值证据</h2><pre class="mono" id="ruleFigures" style="white-space:pre-wrap"></pre></div>
+        <div class="card"><h2>已确认 / 待确认（待谁批）</h2><div id="ruleLists"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ② 真实调用实录 -->
+  <div class="pane" id="pane-live">
+    <div class="card">
+      <h2>真实模型评估实录（deepseek-flash · Harness 账号通道 · 2026-12-03）</h2>
+      <div class="row">
+        <select id="liveScenario"></select>
+        <button class="act" onclick="showLive()">查看实录</button>
+      </div>
+      <p class="muted" style="margin-top:8px">以下为真实运行落盘记录（非本页生成）。证据文件：<span class="mono">mvp/eval/live-report.md</span> 与 <span class="mono">mvp/eval/live-logs/</span>（含提示词/回复全文与 SHA256 的 JSONL 日志）。</p>
+    </div>
+    <div id="liveResult" style="display:none">
+      <div class="card"><h2>运行状态 <span id="liveStatus"></span></h2><div class="muted mono" id="liveMeta"></div>
+        <div id="liveExplain" style="margin-top:10px"></div></div>
+      <div class="card"><h2>分对象沟通草稿（已通过确定性红线校验）</h2><div id="liveDrafts"></div><div class="muted" id="liveSelfCheck" style="margin-top:6px"></div></div>
+      <div class="card"><h2>模型调用审计</h2><table id="liveCalls"></table></div>
+    </div>
+  </div>
+
+  <!-- ③ BYOK -->
+  <div class="pane" id="pane-byok">
+    <div class="card">
+      <h2>在线生成（自备 DeepSeek API Key）</h2>
+      <div class="row">
+        <input type="password" id="apiKey" placeholder="sk-…（只存浏览器内存）" style="width:280px">
+        <select id="byokScenario"></select>
+        <button class="act" id="byokBtn" onclick="runByok()">运行 Agent 闭环</button>
+      </div>
+      <p class="muted" style="margin-top:8px">流程与后端一致：规则核对 → 事实检索 → LLM 解读 → LLM 草稿 → 浏览器内确定性红线校验（违规重试一次，仍违规整次转人工）→ LLM 自查。密钥仅用于直接调用 api.deepseek.com，本页无服务器。无密钥时请用 ①② 页签。</p>
+    </div>
+    <div id="byokResult" style="display:none">
+      <div class="card"><h2>运行状态 <span id="byokStatus"></span></h2><div id="byokReasons"></div><div id="byokExplain" style="margin-top:10px"></div></div>
+      <div class="card"><h2>沟通草稿</h2><div id="byokDrafts"></div><div class="muted" id="byokSelfCheck" style="margin-top:6px"></div></div>
+      <div class="card"><h2>调用审计（本次浏览器会话）</h2><table id="byokCalls"></table></div>
+    </div>
+  </div>
+
+  <!-- ④ 事实库 -->
+  <div class="pane" id="pane-facts">
+    <div class="card"><h2>访谈事实索引（32 条，RAG-lite 检索源）</h2><div id="factList"></div></div>
+  </div>
+
+  <footer>华衡智造合成案例 · MIT License · <a href="https://github.com/panruiqi81/huaheng-order-change-impact-analysis">GitHub 仓库</a> · 规则结论以确定性引擎为准，模型输出仅供人工复核</footer>
+</div>
+<div id="toast"></div>
+
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="redlines.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const D=globalThis.DEMO_DATA, E=globalThis.OCEngine, R=globalThis.OCRedlines;
+const STLABEL={OK:"一致",ATTENTION:"需关注",CONFLICT:"冲突",HARD_STOP:"硬约束中止",MANUAL_REVIEW:"转人工"};
+function toast(m,ms=3500){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",ms);}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function showPane(name,btn){document.querySelectorAll(".pane").forEach(p=>p.classList.remove("active"));document.querySelectorAll(".tabs button").forEach(b=>b.classList.remove("active"));$("pane-"+name).classList.add("active");btn.classList.add("active");}
+function caseById(id){return D.cases.find(c=>c.id===id);}
+function fillSelect(sel,withExpect){sel.innerHTML=D.cases.map(c=>`<option value="${c.id}">${c.id} · ${esc(c.title)}${withExpect?"（预期 "+c.expect+"）":""}</option>`).join("");}
+function statusHtml(st){return `<span class="status st-${st}">${st} ${STLABEL[st]||""}</span>`;}
+function findingsOf(rr){return [...((rr.version_check||{}).findings||[]),...(rr.quality_findings||[]),...((rr.capacity_check||{}).findings||[])];}
+const LVCOL={OK:"var(--ok)",ATTENTION:"var(--att)",CONFLICT:"var(--conf)",HARD_STOP:"var(--stop)",MANUAL_REVIEW:"var(--man)"};
+function findingTable(rr){const fs=findingsOf(rr);
+  return "<tr><th>发现项</th><th>级别</th><th>说明</th></tr>"+(fs.length?fs.map(f=>`<tr><td class="mono">${esc(f.code)}</td><td style="color:${LVCOL[f.level]};font-weight:600">${f.level}</td><td>${esc(f.text)}</td></tr>`).join(""):'<tr><td colspan="3" class="muted">无异常发现项</td></tr>');}
+function listsHtml(rr){const pend=rr.pending||[],conf=rr.confirmed||[];
+  return (pend.length?pend.map(p=>`<div class="draft"><span class="aud">${esc(p.id)} · ${esc(p.item)}</span><span class="pill">答复人：${esc(p.owner)}</span><div class="txt">${esc(p.detail)}</div></div>`).join(""):'<span class="muted">无待确认项</span>')
+    +(conf.length?`<details><summary>已确认事项 ${conf.length} 条</summary><ul style="font-size:13px;padding-left:18px;margin-top:6px">${conf.map(c=>`<li>${esc(c)}</li>`).join("")}</ul></details>`:"");}
+function figuresText(rr){const cap=rr.capacity_check||{},ver=rr.version_check||{};
+  return JSON.stringify({批准版本:ver.approved_version,最新版本:ver.latest_version,已确认产能:cap.confirmed_capacity,可用库存:cap.usable_inventory,待批加班:cap.pending_overtime,版本测算:cap.scenarios,冻结批次:rr.blocked_qty_by_batch},null,1);}
+
+/* ---- ① 规则核对 ---- */
+function runRules(){
+  const c=caseById($("ruleScenario").value);
+  const rr=E.evaluate(c.snapshot,c.order);
+  $("ruleResult").style.display="block";
+  $("ruleStatus").innerHTML=statusHtml(rr.overall_status)+` <span class="muted">预期 ${c.expect} · ${rr.overall_status===c.expect?"✅ 一致":"❌ 不一致"}</span>`;
+  $("ruleErrors").innerHTML=(rr.input_errors||[]).length?`<div class="reasons"><b>输入问题：</b><br>${rr.input_errors.map(esc).join("<br>")}</div>`:"";
+  $("findingTable").innerHTML=findingTable(rr);
+  $("ruleFigures").textContent=figuresText(rr);
+  $("ruleLists").innerHTML=listsHtml(rr);
+}
+
+/* ---- ② 真实实录 ---- */
+function showLive(){
+  const run=D.live_runs.find(r=>r.scenario===$("liveScenario").value);
+  if(!run){toast("无该场景实录");return;}
+  $("liveResult").style.display="block";
+  $("liveStatus").innerHTML=`<span class="status st-ATTENTION">${esc(run.status)}</span>`;
+  $("liveMeta").textContent=`任务 ${run.task_id} · 模型 ${run.model.model}（${run.model.gateway} 通道） · ${run.generated_at} · 提示词版本 ${D.prompt_version}`;
+  $("liveExplain").innerHTML=run.explanation?`<div class="explain"><b>影响解读（真实模型输出）：</b>\n${esc(run.explanation.text)}</div>`:"";
+  $("liveDrafts").innerHTML=(run.drafts||[]).length?run.drafts.map(d=>`<div class="draft ${d.accepted?"":"rejected"}"><span class="aud">${esc(d.pending_id)} → ${esc(d.audience)}</span><span class="pill">${d.accepted?"红线校验通过":"未通过"}</span><div class="txt">${esc(d.text)}</div></div>`).join(""):'<span class="muted">该场景无待确认项，未生成草稿</span>';
+  const sc=run.self_check;
+  $("liveSelfCheck").innerHTML=sc?`模型自查（第二意见）：<b>${esc(sc.verdict)}</b>${(sc.issues||[]).length?" · "+sc.issues.map(esc).join("；"):""}`:"";
+  $("liveCalls").innerHTML="<tr><th>用途</th><th>调用ID</th><th>耗时</th><th>开始时间</th></tr>"+run.calls.map(c=>`<tr><td>${esc(c.purpose)}</td><td class="mono">${esc(c.call_id)}</td><td>${c.duration_ms} ms</td><td class="mono">${esc((c.started_at||"").replace("T"," ").slice(0,19))}</td></tr>`).join("");
+}
+
+/* ---- ③ BYOK 在线生成 ---- */
+function fmt(tpl,vars){let s=tpl;for(const k in vars)s=s.split("{"+k+"}").join(vars[k]);return s;}
+function factsText(facts){return facts.map(f=>`- [${f.id}] ${f.role}：${f.statement}（${f.source}）`).join("\n");}
+function collectIds(rr){const ids=[];const push=arr=>(arr||[]).forEach(f=>ids.push(...(f.facts||[])));
+  push((rr.version_check||{}).findings);push(rr.quality_findings);push((rr.capacity_check||{}).findings);push(rr.pending);return ids;}
+function retrieve(ids){const idx=new Map(D.facts.map(f=>[f.id,f]));const out=[],seen=new Set();
+  for(const id of ids)if(idx.has(id)&&!seen.has(id)){seen.add(id);out.push(idx.get(id));}return out;}
+function slimRules(rr){const o={};for(const k of ["overall_status","confirmed","pending","version_check","capacity_check","quality_findings"])o[k]=rr[k];return o;}
+function parseJson(text){const cleaned=text.trim().replace(/^```(?:json)?\s*|\s*```$/gm,"");
+  const starts=[cleaned.indexOf("["),cleaned.indexOf("{")].filter(i=>i>=0);
+  if(!starts.length)throw new Error("输出中未找到 JSON");return JSON.parse(cleaned.slice(Math.min(...starts)));}
+
+async function dsCall(key,purpose,system,user,log){
+  const t0=performance.now();
+  const resp=await fetch("https://api.deepseek.com/chat/completions",{method:"POST",
+    headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
+    body:JSON.stringify({model:"deepseek-chat",messages:[{role:"user",content:system+"\n\n"+user}],stream:false,temperature:0.2})});
+  if(!resp.ok){const t=await resp.text();throw new Error("DeepSeek API "+resp.status+": "+t.slice(0,160));}
+  const j=await resp.json();const text=j.choices[0].message.content.trim();
+  log.push({purpose,ms:Math.round(performance.now()-t0),ok:true});
+  return text;
+}
+function renderByok(state){
+  $("byokResult").style.display="block";
+  const st=state.status==="待人工复核"?"st-ATTENTION":"st-MANUAL_REVIEW";
+  $("byokStatus").innerHTML=`<span class="status ${st}">${esc(state.status)}</span>`;
+  $("byokReasons").innerHTML=state.reasons.length?`<div class="reasons"><b>转人工原因：</b><br>${state.reasons.map(esc).join("<br>")}</div>`:"";
+  $("byokExplain").innerHTML=state.explanation?`<div class="explain"><b>影响解读（在线生成）：</b>\n${esc(state.explanation)}</div>`:"";
+  $("byokDrafts").innerHTML=state.drafts.length?state.drafts.map(d=>`<div class="draft ${d.accepted?"":"rejected"}"><span class="aud">${esc(d.pending_id)} → ${esc(d.audience)}</span><span class="pill">${d.accepted?"红线校验通过":"未通过·已拦截"}</span><div class="txt">${esc(d.text)}</div></div>`).join(""):'<span class="muted">无草稿</span>';
+  $("byokSelfCheck").innerHTML=state.selfCheck?`模型自查（第二意见）：<b>${esc(state.selfCheck.verdict)}</b>`:"";
+  $("byokCalls").innerHTML="<tr><th>用途</th><th>耗时</th><th>结果</th></tr>"+state.log.map(c=>`<tr><td>${esc(c.purpose)}</td><td>${c.ms} ms</td><td>${c.ok?"成功":"失败"}</td></tr>`).join("");
+}
+async function runByok(){
+  const key=$("apiKey").value.trim();
+  if(!key||!key.startsWith("sk-")){toast("请先填写 DeepSeek API Key（sk- 开头）");return;}
+  const c=caseById($("byokScenario").value);
+  const btn=$("byokBtn");btn.disabled=true;btn.innerHTML='<span class="spin"></span>运行中…';
+  const state={status:"转人工",reasons:[],explanation:null,drafts:[],selfCheck:null,log:[]};
+  try{
+    const rr=E.evaluate(c.snapshot,c.order);
+    if(rr.overall_status==="MANUAL_REVIEW"){state.reasons=[...rr.manual_review_reasons];renderByok(state);return;}
+    const facts=retrieve(collectIds(rr)),ft=factsText(facts),ids=facts.map(f=>f.id);
+    const allowed=R.allowedNumbers(rr,facts);
+    const sys=D.prompts.system;
+    // ① 解读
+    let user=fmt(D.prompts.explanation,{order_id:c.order,rules_json:JSON.stringify(slimRules(rr),null,1),facts_text:ft});
+    let text=await dsCall(key,"explanation",sys,user,state.log);
+    let v=R.checkExplanation(text,ids,allowed);
+    if(v.length){text=await dsCall(key,"explanation",sys,user+fmt(D.prompts.retry_note,{violations:v.join("；")}),state.log);v=R.checkExplanation(text,ids,allowed);}
+    if(v.length){state.reasons.push("影响解读两次未通过红线校验："+v.join("；"));renderByok(state);return;}
+    state.explanation=text;
+    // ② 草稿
+    if((rr.pending||[]).length){
+      const duser=fmt(D.prompts.drafts,{order_id:c.order,pending_json:JSON.stringify(rr.pending,null,1),confirmed_json:JSON.stringify(rr.confirmed),facts_text:ft});
+      let drafts=parseJson(await dsCall(key,"drafts",sys,duser,state.log));
+      if(!Array.isArray(drafts))throw new Error("草稿输出不是 JSON 数组");
+      const validIds=new Set(rr.pending.map(p=>p.id));
+      const first=drafts.filter(d=>d&&validIds.has(d.pending_id)).map(d=>[d,R.checkDraft(d,ids,allowed)]);
+      const violators=first.filter(([,v])=>v.length);
+      const final=new Map(first.filter(([,v])=>!v.length).map(([d])=>[d.pending_id,d]));
+      if(violators.length){
+        const note=violators.map(([d,v])=>d.pending_id+": "+v.join("、")).join("；");
+        const retry=parseJson(await dsCall(key,"drafts",sys,duser+fmt(D.prompts.retry_note,{violations:note}),state.log));
+        const rmap=new Map(retry.filter(d=>d&&d.pending_id).map(d=>[d.pending_id,d]));
+        for(const [d] of violators){const nd=rmap.get(d.pending_id)||d;final.set(nd.pending_id,nd);}
+      }
+      const bad=[];
+      for(const [pid,d] of final){const v=R.checkDraft(d,ids,allowed);d.accepted=!v.length;state.drafts.push(d);if(v.length)bad.push(pid+": "+v.join("、"));}
+      const missing=[...validIds].filter(id=>!final.has(id));
+      if(missing.length)bad.push("缺少草稿："+missing.join(","));
+      if(bad.length){state.reasons.push("草稿红线校验未通过或缺失，整次转人工："+bad.join("；"));renderByok(state);return;}
+      // ③ 自查（第二意见）
+      try{state.selfCheck=parseJson(await dsCall(key,"self_check",sys,fmt(D.prompts.self_check,{drafts_json:JSON.stringify(state.drafts,null,1)}),state.log));}
+      catch(e){state.selfCheck={verdict:"unavailable",issues:[String(e)]};}
+    }
+    state.status="待人工复核";state.reasons=[];renderByok(state);
+    toast("运行完成：草稿已生成，等待人工复核（演示页不含复核闸门，完整版见 mvp/）");
+  }catch(e){
+    state.reasons.push("模型故障，整次转人工："+e.message);renderByok(state);
+    toast("调用失败："+e.message,6000);
+  }finally{btn.disabled=false;btn.textContent="运行 Agent 闭环";}
+}
+
+/* ---- ④ 事实库 ---- */
+function init(){
+  $("verBadge").textContent=D.rules_version+" · "+D.mvp_version;
+  fillSelect($("ruleScenario"),true);fillSelect($("byokScenario"),false);
+  $("liveScenario").innerHTML=D.live_runs.map(r=>{const c=caseById(r.scenario);return `<option value="${r.scenario}">${r.scenario} · ${esc(c?c.title:"")}</option>`;}).join("");
+  $("factList").innerHTML=D.facts.map(f=>`<div class="fact"><b>${esc(f.id)}</b> [${esc(f.topic)}] ${esc(f.role)}：${esc(f.statement)}<div class="muted">来源：${esc(f.source)}</div></div>`).join("");
+  runRules();showLive();
+}
+init();
+</script>
+</body>
+</html>
