@@ -1,0 +1,98 @@
+"""REST API 集成测试（FastAPI TestClient + fake 通道，不触网、不调真实模型）。"""
+
+import os
+import tempfile
+import unittest
+
+os.environ["OC_MODEL_GATEWAY"] = "fake"  # 必须在导入 app.main 前设置
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app import main  # noqa: E402
+from app.store import RunStore  # noqa: E402
+
+
+class TestAPI(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        main._gateway = None
+        main._gateway_error = None
+        main._store = RunStore(tempfile.mkdtemp())  # 隔离运行记录，不污染 out/runs
+        cls.client = TestClient(main.app)
+
+    def test_health(self):
+        r = self.client.get("/api/health")
+        self.assertEqual(r.status_code, 200)
+        j = r.json()
+        self.assertEqual(j["gateway"], "fake")
+        self.assertEqual(j["mvp_version"], "mvp-1.0.0")
+        self.assertEqual(j["prompt_version"], "prompts-huaheng-1.0.0")
+
+    def test_scenarios_and_facts(self):
+        self.assertEqual(len(self.client.get("/api/scenarios").json()), 17)
+        self.assertEqual(len(self.client.get("/api/facts").json()), 32)
+
+    def test_static_workbench(self):
+        r = self.client.get("/")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("Agent 工作台", r.text)
+
+    def test_check_rules_only(self):
+        r = self.client.post("/api/check", json={"order_id": "O-202610-001", "scenario": "TC-01"})
+        self.assertEqual(r.status_code, 200)
+        j = r.json()
+        self.assertEqual(j["overall_status"], "ATTENTION")
+        self.assertEqual(len(j["pending"]), 3)
+
+    def test_check_unknown_scenario_422(self):
+        r = self.client.post("/api/check", json={"scenario": "NOPE"})
+        self.assertEqual(r.status_code, 422)
+
+    def test_agent_run_and_review_flow(self):
+        r = self.client.post("/api/agent/run", json={"order_id": "O-202610-001", "scenario": "TC-01"})
+        self.assertEqual(r.status_code, 200)
+        run = r.json()
+        self.assertEqual(run["status"], "待人工复核")
+        self.assertEqual(len(run["drafts"]), 3)
+        tid = run["task"]["task_id"]
+
+        got = self.client.get(f"/api/agent/runs/{tid}")
+        self.assertEqual(got.status_code, 200)
+        self.assertEqual(got.json()["task"]["task_id"], tid)
+
+        listed = self.client.get("/api/agent/runs").json()
+        self.assertIn(tid, [x["task_id"] for x in listed])
+
+        rv = self.client.post("/api/review", json={
+            "task_id": tid, "reviewer": "王建国", "decision": "approve", "note": "API 测试复核"})
+        self.assertEqual(rv.status_code, 200)
+        self.assertEqual(rv.json()["status"], "已复核")
+
+        dup = self.client.post("/api/review", json={
+            "task_id": tid, "reviewer": "王建国", "decision": "approve"})
+        self.assertEqual(dup.status_code, 409)
+
+    def test_dirty_snapshot_returns_200_manual(self):
+        r = self.client.post("/api/agent/run", json={"order_id": "O-202610-001", "scenario": "TC-14"})
+        self.assertEqual(r.status_code, 200)  # 模型故障/脏数据不是 HTTP 错误
+        j = r.json()
+        self.assertEqual(j["status"], "转人工")
+        self.assertEqual(j["calls"], [])
+
+    def test_review_unknown_task_409(self):
+        r = self.client.post("/api/review", json={
+            "task_id": "HH-00000000-deadbeef", "reviewer": "王建国", "decision": "approve"})
+        self.assertEqual(r.status_code, 409)
+
+    def test_get_unknown_run_404(self):
+        self.assertEqual(self.client.get("/api/agent/runs/HH-00000000-deadbeef").status_code, 404)
+
+    def test_review_requires_name(self):
+        r = self.client.post("/api/agent/run", json={"scenario": "TC-06"})
+        tid = r.json()["task"]["task_id"]
+        bad = self.client.post("/api/review", json={"task_id": tid, "reviewer": " ", "decision": "approve"})
+        self.assertIn(bad.status_code, (409, 422))
+
+
+if __name__ == "__main__":
+    unittest.main()

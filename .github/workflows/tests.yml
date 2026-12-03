@@ -1,0 +1,37 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install MVP dependencies
+        run: pip install -r mvp/requirements.txt
+
+      - name: Prototype unit tests (stdlib only)
+        working-directory: prototype
+        run: python -m unittest discover -s tests -v
+
+      - name: Prototype rule evaluation (17 cases)
+        working-directory: prototype
+        run: python tools/run_eval.py
+
+      - name: MVP unit + API tests (fake channel, no network)
+        working-directory: mvp
+        env:
+          OC_MODEL_GATEWAY: fake
+        run: python -m unittest discover -s tests -t . -v
+
+      # 真实模型评估（tools/run_live_eval.py）依赖本机登录态（DeepSeek Harness /
+      # DEEPSEEK_API_KEY / Ollama），不在 CI 运行；证据见 mvp/eval/live-report.md。
