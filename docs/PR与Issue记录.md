@@ -20,7 +20,7 @@
 - 变更：新增 `demo/verify_redlines.mjs`（13 用例，与 Python 测试同源，含两条真实模型输出回归）；CI 增加对应步骤。
 - 分支提交：`e5a7d3a`（test(demo): JS 红线回归脚本并入 CI）+ 本文档与证据文件。
 - 验证：本地 13/13 通过；`verify_engine.mjs` 17/17；MVP 50 项测试全绿。
-- 合并：merge commit 方式，合并记录见 [`evidence/pull-2-merge.json`](evidence/pull-2-merge.json) 与 main 分支提交历史。
+- 合并：2026-12-03T06:26:40Z，merge commit `efc87abb26a8674d504df88df5f37fdc98ee2eea`（merge_method=merge），原始响应见 [`evidence/pull-2-merge.json`](evidence/pull-2-merge.json)。
 - API 证据：[`evidence/pull-2.json`](evidence/pull-2.json)
 
 ## 与测试报告的对应关系
@@ -41,4 +41,4 @@ Issue #1 及修复过程中发现的 5 个缺陷（BUG-1…5）的完整"发现�
 | 2026-12-03 | `0c011de` | 真实模型评估 6/6 + 测试工具使用报告 |
 | 2026-12-03 | `325f2dd` | Pages 演示（JS 引擎交叉验证 + 实录 + BYOK） |
 | 2026-12-03 | `2f433aa` | README 六项 + MIT LICENSE |
-| 2026-12-03 | PR #2 合并 | JS 红线回归并入 CI + 本记录 |
+| 2026-12-03 | `efc87ab`（PR #2 合并） | JS 红线回归并入 CI + 本记录 |
