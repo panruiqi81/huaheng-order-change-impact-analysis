@@ -36,6 +36,9 @@ jobs:
       - name: Demo JS engine cross-validation (17 cases vs Python results)
         run: node demo/verify_engine.mjs
 
+      - name: Demo JS redlines regression
+        run: node demo/verify_redlines.mjs
+
       - name: Demo page integrity check
         run: node demo/check_page.mjs
 
