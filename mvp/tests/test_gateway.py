@@ -56,7 +56,9 @@ class TestHarnessChannel(unittest.TestCase):
     """Issue #1 回归：必须绕过 dsh.cmd 直传完整多行提示词。"""
 
     def _make_gw(self, td):
-        fake_cli = r"X:\FakeHarness\resources\runtime\cli\bin\dsh.cmd"
+        # 跨平台（BUG-6）：必须用正斜杠。Windows 反斜杠路径在 Linux runner 上被
+        # PosixPath 视为单段文件名，gateway 的 parents[4] 会越界导致 CI 失败。
+        fake_cli = "X:/FakeHarness/resources/runtime/cli/bin/dsh.cmd"
         with mock.patch.object(gwmod, "find_dsh_cli", return_value=fake_cli), \
              mock.patch.object(Path, "is_file", return_value=True), \
              mock.patch.object(Path, "exists", return_value=True):
