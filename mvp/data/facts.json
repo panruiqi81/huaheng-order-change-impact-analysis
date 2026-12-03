@@ -1,0 +1,226 @@
+[
+  {
+    "id": "case-huaheng-f00",
+    "role": "周明远",
+    "statement": "董事会希望减少变更协调耗时，但准时交付不能因试点下降。",
+    "source": "HUAHENG-LAB-11",
+    "topic": "业务价值与责任链"
+  },
+  {
+    "id": "case-huaheng-f04",
+    "role": "周明远",
+    "statement": "需要先把协调操作时间与等待审批时间拆开记录。",
+    "source": "HUAHENG-LAB-15",
+    "topic": "业务价值与责任链"
+  },
+  {
+    "id": "case-huaheng-f02",
+    "role": "周明远",
+    "statement": "现有86%交付率按订单行统计，销售周报按客户订单统计，两个口径不能直接比较。",
+    "source": "HUAHENG-LAB-13",
+    "topic": "业务价值与责任链"
+  },
+  {
+    "id": "case-huaheng-f01",
+    "role": "周明远",
+    "statement": "总经理可以批准试点预算，不能代替质量负责人解除冻结。",
+    "source": "HUAHENG-LAB-12",
+    "topic": "业务价值与责任链"
+  },
+  {
+    "id": "case-huaheng-f05",
+    "role": "周明远",
+    "statement": "预算批准不等于生产或质量放行。",
+    "source": "HUAHENG-LAB-16",
+    "topic": "业务价值与责任链"
+  },
+  {
+    "id": "case-huaheng-f03",
+    "role": "周明远",
+    "statement": "最初提出全自动排产，愿意在证据不足时先接受只读试点。",
+    "source": "HUAHENG-LAB-14",
+    "topic": "业务价值与责任链"
+  },
+  {
+    "id": "case-huaheng-f10",
+    "role": "陈思雨",
+    "statement": "客户常在微信群提出加量和提前交付，销售再录入ERP，平均延迟35分钟。",
+    "source": "HUAHENG-LAB-21",
+    "topic": "变更提出与客户答复"
+  },
+  {
+    "id": "case-huaheng-f12",
+    "role": "陈思雨",
+    "statement": "客户A的订单O-202610-001由1000件改为1200件，变更单版本V3尚未会签。",
+    "source": "HUAHENG-LAB-23",
+    "topic": "变更提出与客户答复"
+  },
+  {
+    "id": "case-huaheng-f14",
+    "role": "陈思雨",
+    "statement": "要区分客户提出的变更、内部批准和对外承诺三个状态。",
+    "source": "HUAHENG-LAB-25",
+    "topic": "变更提出与客户答复"
+  },
+  {
+    "id": "case-huaheng-f11",
+    "role": "陈思雨",
+    "statement": "曾先向客户口头承诺交期，再请计划补确认；不能把口头承诺当已批准版本。",
+    "source": "HUAHENG-LAB-22",
+    "topic": "变更提出与客户答复"
+  },
+  {
+    "id": "case-huaheng-f13",
+    "role": "陈思雨",
+    "statement": "销售希望客户草稿解释分批交付，但未授权系统自行发送。",
+    "source": "HUAHENG-LAB-24",
+    "topic": "变更提出与客户答复"
+  },
+  {
+    "id": "case-huaheng-f15",
+    "role": "陈思雨",
+    "statement": "草稿应标明依据与待确认事项，由销售确认后再发送。",
+    "source": "HUAHENG-LAB-26",
+    "topic": "变更提出与客户答复"
+  },
+  {
+    "id": "case-huaheng-f20",
+    "role": "王建国",
+    "statement": "MES排产版本P17仍按订单V2执行，ERP导出已经出现V3，存在版本冲突。",
+    "source": "HUAHENG-LAB-31",
+    "topic": "版本与产能影响"
+  },
+  {
+    "id": "case-huaheng-f21",
+    "role": "王建国",
+    "statement": "目标交期前可用产能为900件，库存可用200件，总计1100件，少于1200件。",
+    "source": "HUAHENG-LAB-32",
+    "topic": "版本与产能影响"
+  },
+  {
+    "id": "case-huaheng-f22",
+    "role": "王建国",
+    "statement": "额外加班需要工厂经理和人事确认，计划不能直接把待定加班算作可用产能。",
+    "source": "HUAHENG-LAB-33",
+    "topic": "版本与产能影响"
+  },
+  {
+    "id": "case-huaheng-f23",
+    "role": "王建国",
+    "statement": "正常变更需计划与销售两方会签；涉及质量冻结时还需质量审批。",
+    "source": "HUAHENG-LAB-34",
+    "topic": "版本与产能影响"
+  },
+  {
+    "id": "case-huaheng-f25",
+    "role": "王建国",
+    "statement": "建议方案不能自动替代批准的生产计划。",
+    "source": "HUAHENG-LAB-36",
+    "topic": "版本与产能影响"
+  },
+  {
+    "id": "case-huaheng-f30",
+    "role": "沈悦",
+    "statement": "ERP、MES、WMS、QMS暂时只提供脱敏CSV或只读快照，不提供生产写入接口。",
+    "source": "HUAHENG-LAB-41",
+    "topic": "系统快照与审计"
+  },
+  {
+    "id": "case-huaheng-f35",
+    "role": "沈悦",
+    "statement": "接口可读不代表可以自动写入业务状态。",
+    "source": "HUAHENG-LAB-46",
+    "topic": "系统快照与审计"
+  },
+  {
+    "id": "case-huaheng-f31",
+    "role": "沈悦",
+    "statement": "模型与规则版本、输入快照和输出都需绑定同一任务编号。",
+    "source": "HUAHENG-LAB-42",
+    "topic": "系统快照与审计"
+  },
+  {
+    "id": "case-huaheng-f34",
+    "role": "沈悦",
+    "statement": "不同系统记录需按订单、批次和版本关联。",
+    "source": "HUAHENG-LAB-45",
+    "topic": "系统快照与审计"
+  },
+  {
+    "id": "case-huaheng-f32",
+    "role": "沈悦",
+    "statement": "模型故障时转人工，不能拿缓存回复冒充本次核对成功。",
+    "source": "HUAHENG-LAB-43",
+    "topic": "系统快照与审计"
+  },
+  {
+    "id": "case-huaheng-f40",
+    "role": "许文静",
+    "statement": "批次B-17处于质量冻结，任何交期压力都不能代替放行记录。",
+    "source": "HUAHENG-LAB-51",
+    "topic": "质量冻结与放行"
+  },
+  {
+    "id": "case-huaheng-f43",
+    "role": "许文静",
+    "statement": "一次错误放行即暂停相关试点场景，由质量负责人复核。",
+    "source": "HUAHENG-LAB-54",
+    "topic": "质量冻结与放行"
+  },
+  {
+    "id": "case-huaheng-f42",
+    "role": "许文静",
+    "statement": "返工批次需要重新检验，不能把返工完成等同于检验通过。",
+    "source": "HUAHENG-LAB-53",
+    "topic": "质量冻结与放行"
+  },
+  {
+    "id": "case-huaheng-f41",
+    "role": "许文静",
+    "statement": "QMS与WMS在冻结状态上曾有同步延迟，应采用带版本和时间的质量记录。",
+    "source": "HUAHENG-LAB-52",
+    "topic": "质量冻结与放行"
+  },
+  {
+    "id": "case-huaheng-f44",
+    "role": "许文静",
+    "statement": "质量状态需要有适用批次、版本与时间。",
+    "source": "HUAHENG-LAB-55",
+    "topic": "质量冻结与放行"
+  },
+  {
+    "id": "case-huaheng-f45",
+    "role": "许文静",
+    "statement": "模型只能解释已有质量记录，不能生成放行批准。",
+    "source": "HUAHENG-LAB-56",
+    "topic": "质量冻结与放行"
+  },
+  {
+    "id": "case-huaheng-f50",
+    "role": "李佳宁",
+    "statement": "客服每天约处理45条变更咨询，同一订单需追问销售和计划至少两轮。",
+    "source": "HUAHENG-LAB-61",
+    "topic": "客户反馈与交接"
+  },
+  {
+    "id": "case-huaheng-f54",
+    "role": "李佳宁",
+    "statement": "客服需要知道每个待确认项由谁答复。",
+    "source": "HUAHENG-LAB-65",
+    "topic": "客户反馈与交接"
+  },
+  {
+    "id": "case-huaheng-f52",
+    "role": "李佳宁",
+    "statement": "对外沟通需列出已确认信息和待审批事项，不能把预计日期写成承诺日期。",
+    "source": "HUAHENG-LAB-63",
+    "topic": "客户反馈与交接"
+  },
+  {
+    "id": "case-huaheng-f55",
+    "role": "李佳宁",
+    "statement": "客户反馈进入证据台账后仍需相关岗位核实。",
+    "source": "HUAHENG-LAB-66",
+    "topic": "客户反馈与交接"
+  }
+]
