@@ -33,5 +33,11 @@ jobs:
           OC_MODEL_GATEWAY: fake
         run: python -m unittest discover -s tests -t . -v
 
+      - name: Demo JS engine cross-validation (17 cases vs Python results)
+        run: node demo/verify_engine.mjs
+
+      - name: Demo page integrity check
+        run: node demo/check_page.mjs
+
       # 真实模型评估（tools/run_live_eval.py）依赖本机登录态（DeepSeek Harness /
       # DEEPSEEK_API_KEY / Ollama），不在 CI 运行；证据见 mvp/eval/live-report.md。
