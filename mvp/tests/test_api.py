@@ -35,7 +35,42 @@ class TestAPI(unittest.TestCase):
     def test_static_workbench(self):
         r = self.client.get("/")
         self.assertEqual(r.status_code, 200)
-        self.assertIn("Agent 工作台", r.text)
+        self.assertIn("订单变更协同系统", r.text)
+
+    def test_workspace_analyze_ask_and_confirm(self):
+        tables = {
+            "erp": [
+                {"order_id": "SO-101", "change_version": "V1", "qty": 1000, "due_date": "2026-12-20", "status": "released"},
+                {"order_id": "SO-101", "change_version": "V2", "qty": 1200, "due_date": "2026-12-15", "status": "proposed"},
+            ],
+            "mes": [{"schedule_id": "P-01", "order_id": "SO-101", "planned_version": "V1", "qty": 1000, "line_id": "L1"}],
+            "cap": [{"line_id": "L1", "confirmed_capacity": 900, "pending_overtime": 150}],
+            "wms": [{"order_id": "SO-101", "sku": "MAT-01", "batch_id": "B-01", "available_qty": 200, "wms_hold_status": "released"}],
+            "qms": [{"batch_id": "B-01", "hold_status": "released", "record_version": 1, "signed_by": "质检部"}],
+        }
+        ar = self.client.post("/api/workspace/analyze", json={"order_id": "SO-101", "tables": tables})
+        self.assertEqual(ar.status_code, 200)
+        self.assertTrue(ar.json()["llm_used"])
+        self.assertEqual(len(ar.json()["drafts"]), 3)
+
+        qr = self.client.post("/api/workspace/ask", json={"question": "当前订单还差多少产能？", "order_id": "SO-101", "tables": tables})
+        self.assertEqual(qr.status_code, 200)
+        self.assertIn("SO-101", qr.json()["answer"])
+
+        oos = self.client.post("/api/workspace/ask", json={"question": "明天天气怎么样？", "order_id": "SO-101", "tables": tables})
+        self.assertEqual(oos.status_code, 200)
+        self.assertIn("未包含", oos.json()["answer"])
+
+        # 边界测试：空问题、超长问题、无意义符号
+        self.assertEqual(self.client.post("/api/workspace/ask", json={"question": "   "}).status_code, 422)
+        self.assertEqual(self.client.post("/api/workspace/ask", json={"question": "甲" * 1005}).status_code, 422)
+        self.assertEqual(self.client.post("/api/workspace/ask", json={"question": "@#$%^&*"}).status_code, 422)
+
+        cf = self.client.post("/api/workspace/confirm", json={
+            "order_id": "SO-101", "reviewer": "张计划", "dept": "计划部", "decision": "approve", "note": "核对无误"
+        })
+        self.assertEqual(cf.status_code, 200)
+        self.assertEqual(cf.json()["reviewer"], "张计划")
 
     def test_check_rules_only(self):
         r = self.client.post("/api/check", json={"order_id": "O-202610-001", "scenario": "TC-01"})
