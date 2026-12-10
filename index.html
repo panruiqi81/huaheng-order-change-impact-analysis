@@ -3,375 +3,306 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>华衡智造 · 订单变更影响核对与交付协同平台</title>
+  <title>订单变更协同系统</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<div class="app-shell">
-  <!-- 左侧企业主导航 -->
+<div class="layout">
+  <!-- 左侧简洁主导航 -->
   <aside class="sidebar">
-    <div class="brand-box">
-      <div class="brand-mark">华衡</div>
-      <div>
-        <div class="brand-title">订单变更交付协同平台</div>
-        <div class="brand-sub">五系统只读核对与协同门禁</div>
+    <div class="logo-bar">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
       </div>
+      <span class="logo-text" id="brandTitleText">订单变更协同</span>
     </div>
 
-    <div class="nav-group-label">核心业务模块</div>
-    <ul class="nav-list">
+    <ul class="nav-menu">
       <li>
-        <button class="nav-btn active" data-view="workbench" onclick="HHApp.switchView('workbench')">
-          <span class="nav-btn-left">
+        <button class="nav-item active" data-page="orders" onclick="App.go('orders')">
+          <span class="nav-item-label">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-            <span>变更核对工作台</span>
+            <span>订单核对</span>
           </span>
-          <span class="nav-count" id="navOrderCount">0</span>
+          <span class="nav-badge" id="navOrderCount">0</span>
         </button>
       </li>
       <li>
-        <button class="nav-btn" data-view="datacenter" onclick="HHApp.switchView('datacenter')">
-          <span class="nav-btn-left">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>
-            <span>五系统快照台账</span>
+        <button class="nav-item" data-page="ledger" onclick="App.go('ledger')">
+          <span class="nav-item-label">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+            <span>数据台账</span>
           </span>
-          <span class="nav-count" id="navTableStatus">正常</span>
         </button>
       </li>
       <li>
-        <button class="nav-btn" data-view="audit" onclick="HHApp.switchView('audit')">
-          <span class="nav-btn-left">
+        <button class="nav-item" data-page="records" onclick="App.go('records')">
+          <span class="nav-item-label">
             <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
-            <span>复核与审计记录</span>
+            <span>确认记录</span>
           </span>
-          <span class="nav-count" id="navAuditCount">0</span>
+          <span class="nav-badge" id="navRecordCount">0</span>
         </button>
       </li>
-    </ul>
-
-    <div class="nav-group-label">治理与系统运维</div>
-    <ul class="nav-list">
       <li>
-        <button class="nav-btn" data-view="governance" onclick="HHApp.switchView('governance')">
-          <span class="nav-btn-left">
-            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            <span>合规基线与配置</span>
+        <button class="nav-item" data-page="settings" onclick="App.go('settings')">
+          <span class="nav-item-label">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+            <span>系统设置</span>
           </span>
         </button>
       </li>
     </ul>
-
-    <div class="sidebar-footer">
-      <div class="readonly-indicator">
-        <span class="dot-live"></span>
-        <span>只读安全隔离已启用</span>
-      </div>
-      <div>ERP / MES / WMS / QMS 零回写</div>
-      <div class="mono" style="margin-top:4px;color:#64748b" id="sidebarVersion">版本 v2.4.0</div>
-    </div>
   </aside>
 
-  <!-- 右侧主工作区 -->
-  <div class="main-area">
-    <!-- 顶部栏 -->
-    <header class="topbar">
-      <div class="topbar-left">
-        <h1 class="page-heading" id="topbarTitle">变更核对工作台</h1>
-        <div class="snapshot-pill" id="snapshotBadge" title="当前加载的五系统数据快照批次与 SHA-256 摘要">
-          <span>快照批次：加载中…</span>
-        </div>
-      </div>
-      <div class="topbar-right">
-        <div class="operator-box">
-          <span>当前作业人：</span>
-          <select id="operatorSelect" onchange="HHApp.onOperatorChange(this.value)"></select>
-        </div>
-        <button class="btn" onclick="HHApp.switchView('datacenter')">
+  <!-- 右侧主区域 -->
+  <div class="content-shell">
+    <header class="header-bar">
+      <h1 class="header-title" id="pageTitle">订单核对</h1>
+      <div class="header-actions">
+        <button class="btn" onclick="App.go('ledger')">
           <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          <span>导入系统快照</span>
+          <span>导入表格</span>
         </button>
-        <button class="btn btn-primary" onclick="HHApp.printHandoverSheet()">
+        <button class="btn" id="btnPrintTop" onclick="App.printSheet()" style="display:none">
           <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-          <span>打印核对交接单</span>
+          <span>打印确认单</span>
         </button>
+        <button class="btn btn-primary" onclick="App.openNewOrderModal()">+ 新建订单</button>
       </div>
     </header>
 
-    <!-- 视图 1：变更核对工作台 -->
-    <main class="view-pane active" id="view-workbench">
-      <section class="kpi-strip" id="kpiStrip"></section>
-
-      <div class="workbench-grid">
-        <!-- 左侧订单队列 -->
-        <section class="queue-panel">
-          <div class="queue-header">
-            <div class="queue-title-row">
-              <span class="queue-title">待核对变更订单队列</span>
-              <button class="btn btn-sm btn-primary" onclick="HHApp.openNewOrderModal()">+ 新增订单</button>
-            </div>
-            <input type="text" class="input-text" id="orderSearchInput" placeholder="搜索订单号 / 客户 / 物料 / 产线…" oninput="HHApp.renderQueue()">
-          </div>
-          <div class="queue-list" id="orderQueueList"></div>
-        </section>
-
-        <!-- 右侧选中订单主工作台 -->
-        <section class="detail-panel" id="orderWorkspace"></section>
-      </div>
+    <!-- 页面 1：订单核对工作台 -->
+    <main class="page-view active" id="page-orders">
+      <div id="ordersPageContainer"></div>
     </main>
 
-    <!-- 视图 2：五系统快照台账 -->
-    <main class="view-pane" id="view-datacenter">
+    <!-- 页面 2：数据台账与导入导出 -->
+    <main class="page-view" id="page-ledger">
       <div class="card">
-        <div class="card-hd">
-          <div class="card-title">五系统只读快照批量导入与模板中心</div>
+        <div class="card-header">
+          <span class="card-title">业务数据表格导入与导出</span>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button class="btn btn-sm" onclick="HHApp.downloadCsvTemplates()">下载标准空白 CSV 模板（5表）</button>
-            <button class="btn btn-sm" onclick="HHApp.exportCurrentLedgerCsv()">导出当前台账 CSV（5表）</button>
-            <button class="btn btn-sm btn-primary" onclick="HHApp.openNewOrderModal()">+ 快速录入变更订单</button>
-            <button class="btn btn-sm btn-danger" onclick="HHApp.resetDefaultLedger()">恢复默认早班台账</button>
+            <button class="btn btn-sm" onclick="App.downloadTemplates()">下载 CSV 导入模板</button>
+            <button class="btn btn-sm" onclick="App.exportAllCsv()">导出当前数据</button>
+            <button class="btn btn-sm" onclick="App.loadSampleData()">载入示例数据</button>
+            <button class="btn btn-sm btn-danger-outline" onclick="App.clearAllData()">清空全部数据</button>
           </div>
         </div>
-        <div class="card-bd">
-          <div class="dropzone" id="csvDropzone" onclick="document.getElementById('csvFileInput').click()">
-            <input type="file" id="csvFileInput" accept=".csv,.json" multiple style="display:none" onchange="HHApp.handleFileSelect(this.files)">
-            <div style="font-weight:600;font-size:14px;color:var(--ink-primary);margin-bottom:4px">
-              点击选择或将 ERP / MES / 产能 / WMS / QMS 导出的 CSV 文件拖拽至此区域
-            </div>
-            <div style="font-size:12.5px;color:var(--ink-muted)">
-              支持一次拖入 1～5 张 CSV 表（自动识别 UTF-8 与 Excel GBK 编码，按表头或文件名自动匹配：erp_change_orders / mes_schedule / capacity / wms_inventory / qms_holds）
-            </div>
+        <div class="card-body">
+          <div class="upload-zone" id="csvDropzone" onclick="document.getElementById('csvInput').click()">
+            <input type="file" id="csvInput" accept=".csv,.json" multiple style="display:none" onchange="App.handleFiles(this.files)">
+            <div style="font-weight:600;font-size:14px;margin-bottom:4px">点击选择 CSV 文件，或将文件直接拖入此处</div>
+            <div style="font-size:12.5px;color:var(--text-muted)">支持订单变更单、排产计划、产线产能、库存批次、质检记录表格（自动识别 Excel 导出的 GBK 与 UTF-8 编码）</div>
           </div>
-          <div id="datacenterErrorBox" style="margin-top:12px"></div>
+          <div id="importNoticeBox" style="margin-top:12px"></div>
         </div>
       </div>
 
       <div class="card">
-        <div class="subtabs" id="dcTableTabs">
-          <button class="subtab-btn active" data-table="erp" onclick="HHApp.switchDataTable('erp')">ERP 订单变更单 (<span id="cnt-erp">0</span>)</button>
-          <button class="subtab-btn" data-table="mes" onclick="HHApp.switchDataTable('mes')">MES 排产计划 (<span id="cnt-mes">0</span>)</button>
-          <button class="subtab-btn" data-table="cap" onclick="HHApp.switchDataTable('cap')">产线产能负荷 (<span id="cnt-cap">0</span>)</button>
-          <button class="subtab-btn" data-table="wms" onclick="HHApp.switchDataTable('wms')">WMS 批次库存 (<span id="cnt-wms">0</span>)</button>
-          <button class="subtab-btn" data-table="qms" onclick="HHApp.switchDataTable('qms')">QMS 质检与冻结记录 (<span id="cnt-qms">0</span>)</button>
+        <div class="tab-bar" id="ledgerTabBar" style="margin-bottom:0;border:none;border-bottom:1px solid var(--border);border-radius:var(--radius-lg) var(--radius-lg) 0 0">
+          <button class="tab-link active" data-tbl="erp" onclick="App.switchTable('erp')">订单变更单 (<span id="cnt-erp">0</span>)</button>
+          <button class="tab-link" data-tbl="mes" onclick="App.switchTable('mes')">车间排产计划 (<span id="cnt-mes">0</span>)</button>
+          <button class="tab-link" data-tbl="cap" onclick="App.switchTable('cap')">产线可用产能 (<span id="cnt-cap">0</span>)</button>
+          <button class="tab-link" data-tbl="wms" onclick="App.switchTable('wms')">在库物料批次 (<span id="cnt-wms">0</span>)</button>
+          <button class="tab-link" data-tbl="qms" onclick="App.switchTable('qms')">批次质检记录 (<span id="cnt-qms">0</span>)</button>
         </div>
-        <div class="card-bd">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
-            <div style="font-size:12.5px;color:var(--ink-muted)" id="dcTableDesc"></div>
-            <button class="btn btn-sm btn-primary" onclick="HHApp.addTableRow()">+ 新增记录行</button>
+        <div class="card-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap">
+            <span style="font-size:13px;color:var(--text-muted)" id="ledgerTableHint"></span>
+            <button class="btn btn-sm btn-primary" onclick="App.openRowModal(-1)">+ 添加记录</button>
           </div>
-          <div class="table-wrap" id="dcTableContainer"></div>
+          <div class="table-scroll" id="ledgerTableWrap"></div>
         </div>
       </div>
     </main>
 
-    <!-- 视图 3：复核与审计记录 -->
-    <main class="view-pane" id="view-audit">
+    <!-- 页面 3：确认记录 -->
+    <main class="page-view" id="page-records">
       <div class="card">
-        <div class="card-hd">
-          <div class="card-title">具名复核门禁与全链路审计台账</div>
+        <div class="card-header">
+          <span class="card-title">订单变更确认记录</span>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <input type="text" class="input-text" id="auditSearchInput" placeholder="按任务编号 / 订单号 / 复核人筛选…" style="width:240px" oninput="HHApp.renderAuditView()">
-            <button class="btn btn-sm" onclick="HHApp.exportAuditCsv()">导出审计台账 (.csv)</button>
-            <button class="btn btn-sm" onclick="HHApp.exportAuditJson()">导出审计凭证包 (.json)</button>
+            <input type="text" class="input" id="recordSearch" placeholder="搜索订单号或确认人…" style="width:210px" oninput="App.renderRecords()">
+            <button class="btn btn-sm" onclick="App.exportRecordsCsv()">导出记录 (.csv)</button>
           </div>
         </div>
-        <div class="card-bd">
-          <div class="table-wrap" id="auditTableContainer"></div>
+        <div class="card-body">
+          <div class="table-scroll" id="recordsTableWrap"></div>
         </div>
       </div>
     </main>
 
-    <!-- 视图 4：合规基线与配置 -->
-    <main class="view-pane" id="view-governance">
+    <!-- 页面 4：系统设置 -->
+    <main class="page-view" id="page-settings">
       <div class="card">
-        <div class="card-hd">
-          <div class="card-title">规则内核 17 项标准工况基线自检</div>
-          <button class="btn btn-sm btn-primary" onclick="HHApp.runSelfDiagnostics()">执行基线自检</button>
+        <div class="card-header">
+          <span class="card-title">企业信息与单据设置</span>
         </div>
-        <div class="card-bd">
-          <div style="font-size:12.5px;color:var(--ink-muted);margin-bottom:10px">
-            用于上线交接验收与规则变更回归核查，覆盖版本滞后、未批先排、批次冻结、状态同步延迟、返工未检、无签发人放行及脏数据阻断等 17 类标准生产工况。
+        <div class="card-body">
+          <div class="form-2col">
+            <div class="field">
+              <label>企业或部门名称（显示在系统左上角及打印单据抬头，留空则显示通用名称）</label>
+              <input type="text" class="input" id="setOrgName" placeholder="例如：精密制造事业部">
+            </div>
+            <div class="field">
+              <label>默认确认人姓名（可选，方便快速填写确认单）</label>
+              <input type="text" class="input" id="setDefaultUser" placeholder="输入您的姓名">
+            </div>
           </div>
-          <div id="diagSummaryBox"></div>
-          <div class="table-wrap" id="diagTableWrap" style="max-height:340px;overflow-y:auto;margin-top:10px"></div>
+          <div style="margin-top:12px">
+            <button class="btn btn-sm btn-primary" onclick="App.saveBasicSettings()">保存设置</button>
+          </div>
         </div>
       </div>
 
       <div class="card">
-        <div class="card-hd">
-          <div class="card-title">企业智能语义网关接入（可选扩展）</div>
-          <span class="st-badge st-OK" id="gwStatusBadge">内置确定性拟稿引擎已就绪</span>
+        <div class="card-header">
+          <span class="card-title">智能分析与问答服务状态</span>
+          <span class="tag tag-OK" id="llmStatusTag">检测中…</span>
         </div>
-        <div class="card-bd">
-          <div style="font-size:12.5px;color:var(--ink-muted);margin-bottom:12px">
-            系统默认采用内置确定性业务规则拟稿引擎，无需配置外部模型即可毫秒级生成合规协同通知单与客服口径。如企业内网已部署兼容通用接口协议的智能语义网关（如 DeepSeek 企业版 / 私有化推理服务），可在下方配置以启用辅助重拟；所有输出仍受确定性红线闸门强制校验。
-          </div>
-          <div class="form-grid">
-            <div class="form-field">
-              <label>接口地址 (Endpoint)</label>
-              <input type="text" class="input-text" id="cfgApiEndpoint" value="https://api.deepseek.com/chat/completions">
+        <div class="card-body">
+          <p style="font-size:13px;color:var(--text-muted);margin-bottom:14px" id="llmStatusDesc">
+            系统优先通过后端已配置的大模型服务生成沟通草稿与订单问答；若在离线单页环境下使用，也可在下方配置兼容 OpenAI 接口协议的服务密钥直连调用。
+          </p>
+          <div class="form-2col">
+            <div class="field">
+              <label>自定义接口地址（可选，仅离线单页模式需要）</label>
+              <input type="text" class="input" id="setApiUrl" value="https://api.deepseek.com/chat/completions">
             </div>
-            <div class="form-field">
-              <label>模型标识 (Model)</label>
-              <input type="text" class="input-text" id="cfgApiModel" value="deepseek-chat">
+            <div class="field">
+              <label>模型名称</label>
+              <input type="text" class="input" id="setApiModel" value="deepseek-chat">
             </div>
-            <div class="form-field" style="grid-column: 1 / -1">
-              <label>访问凭证 (API Key · 仅驻留当前浏览器会话内存，关闭页面即清除)</label>
-              <input type="password" class="input-text" id="cfgApiKey" placeholder="输入企业授权密钥（留空则使用内置标准业务拟稿引擎）">
+            <div class="field" style="grid-column: 1 / -1">
+              <label>接口密钥（仅保存在当前浏览器会话内存，不上传存储）</label>
+              <input type="password" class="input" id="setApiKey" placeholder="后端已就绪时无需填写">
             </div>
           </div>
           <div style="margin-top:12px;display:flex;gap:8px">
-            <button class="btn btn-sm btn-primary" onclick="HHApp.saveGatewayConfig()">应用网关配置</button>
-            <button class="btn btn-sm" onclick="HHApp.clearGatewayConfig()">清除凭证并切回纯规则拟稿</button>
+            <button class="btn btn-sm btn-primary" onclick="App.saveClientApiConfig()">应用自定义接口</button>
+            <button class="btn btn-sm" onclick="App.clearClientApiConfig()">恢复默认后端服务</button>
           </div>
-        </div>
-      </div>
-
-      <div class="card" style="margin-top:14px">
-        <div class="card-hd">
-          <div class="card-title">生产运行十大红线控制矩阵（RL-1 ～ RL-10）</div>
-        </div>
-        <div class="card-bd">
-          <div class="table-wrap" id="redlineMatrixWrap"></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-hd">
-          <div class="card-title">跨部门协同职责分工与升级矩阵</div>
-        </div>
-        <div class="card-bd">
-          <div class="table-wrap" id="respMatrixWrap"></div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-hd">
-          <div class="card-title">《订单变更协同管理规范》制度条款索引（32 条）</div>
-        </div>
-        <div class="card-bd">
-          <div class="table-wrap" id="clausesTableWrap"></div>
         </div>
       </div>
     </main>
 
-    <!-- 打印专用 A4 正式交接单 -->
-    <section class="print-only-sheet" id="printSheet"></section>
+    <!-- 打印确认单专用视图 -->
+    <section class="print-sheet" id="printArea"></section>
   </div>
 </div>
 
-<!-- 新增变更订单向导模态框 -->
-<div class="modal-backdrop" id="newOrderModal">
-  <div class="modal-box">
-    <div class="modal-hd">
-      <span>快速录入待核对订单变更记录</span>
-      <button class="btn btn-sm" onclick="HHApp.closeNewOrderModal()">关闭</button>
+<!-- 新建订单变更弹窗 -->
+<div class="modal-mask" id="newOrderModal">
+  <div class="modal-panel">
+    <div class="modal-head">
+      <span>录入订单变更信息</span>
+      <button class="btn btn-sm" onclick="App.closeNewOrderModal()">关闭</button>
     </div>
-    <div class="modal-bd">
-      <div class="form-grid">
-        <div class="form-field">
+    <div class="modal-content">
+      <div class="form-2col">
+        <div class="field">
           <label>订单编号 *</label>
-          <input type="text" class="input-text" id="noOrderId" value="O-202612-008">
+          <input type="text" class="input" id="fmOrderId" placeholder="例如：SO-20261201">
         </div>
-        <div class="form-field">
-          <label>客户名称 *</label>
-          <input type="text" class="input-text" id="noCustomer" value="浙江精工液压科技有限公司">
+        <div class="field">
+          <label>客户名称</label>
+          <input type="text" class="input" id="fmCustomer" placeholder="选填，例如：华东机电设备厂">
         </div>
-        <div class="form-field">
-          <label>产品名称 *</label>
-          <input type="text" class="input-text" id="noProduct" value="比例伺服换向阀组">
+        <div class="field">
+          <label>产品 / 物料名称</label>
+          <input type="text" class="input" id="fmProduct" placeholder="例如：伺服驱动器组件">
         </div>
-        <div class="form-field">
-          <label>物料编码 (SKU) *</label>
-          <input type="text" class="input-text" id="noSku" value="SKU-G9">
+        <div class="field">
+          <label>物料编码 (SKU)</label>
+          <input type="text" class="input" id="fmSku" placeholder="例如：MAT-101">
         </div>
-        <div class="form-field">
-          <label>当前已批准版本 / 数量（无已批版填 0）</label>
+        <div class="field">
+          <label>原已确认版本与数量（若为首次下单无旧版可填 0）</label>
           <div style="display:flex;gap:6px">
-            <input type="text" class="input-text" id="noBaseVer" value="V1" style="width:76px">
-            <input type="number" class="input-text" id="noBaseQty" value="800" min="0">
+            <input type="text" class="input" id="fmOldVer" value="V1" style="width:74px">
+            <input type="number" class="input" id="fmOldQty" value="1000" min="0" placeholder="原数量">
           </div>
         </div>
-        <div class="form-field">
-          <label>新申请变更版本 / 数量 *</label>
+        <div class="field">
+          <label>新变更版本与申请数量 *</label>
           <div style="display:flex;gap:6px">
-            <input type="text" class="input-text" id="noNewVer" value="V2" style="width:76px">
-            <input type="number" class="input-text" id="noNewQty" value="1050" min="1">
+            <input type="text" class="input" id="fmNewVer" value="V2" style="width:74px">
+            <input type="number" class="input" id="fmNewQty" value="1200" min="1" placeholder="新数量">
           </div>
         </div>
-        <div class="form-field">
-          <label>新变更单状态 *</label>
-          <select class="input-select" id="noNewStatus">
-            <option value="proposed">客户已提出（尚未会签）</option>
-            <option value="countersigned">会签已完成（尚未正式签发）</option>
-            <option value="released">内部已正式签发</option>
+        <div class="field">
+          <label>新变更单当前审批状态 *</label>
+          <select class="select" id="fmNewStatus">
+            <option value="proposed">客户刚提出（待内部会签）</option>
+            <option value="countersigned">部门已会签（待正式签发）</option>
+            <option value="released">已正式签发生效</option>
           </select>
         </div>
-        <div class="form-field">
-          <label>申请目标交期 *</label>
-          <input type="date" class="input-text" id="noDueDate" value="2026-12-22">
+        <div class="field">
+          <label>要求交货日期 *</label>
+          <input type="date" class="input" id="fmDueDate">
         </div>
-        <div class="form-field">
-          <label>MES 排产单号 / 产线 / 当前排产版本</label>
+        <div class="field">
+          <label>车间排产单号 / 产线 / 当前生产版本</label>
           <div style="display:flex;gap:6px">
-            <input type="text" class="input-text" id="noSchedId" value="P41" style="width:72px">
-            <input type="text" class="input-text" id="noLineId" value="L7" style="width:68px">
-            <input type="text" class="input-text" id="noPlanVer" value="V1">
+            <input type="text" class="input" id="fmSchedId" value="P-01" style="width:76px" placeholder="排产单">
+            <input type="text" class="input" id="fmLineId" value="1号线" style="width:76px" placeholder="产线">
+            <input type="text" class="input" id="fmPlanVer" value="V1" placeholder="生产版本">
           </div>
         </div>
-        <div class="form-field">
-          <label>产线已确认产能 / 待批加班产能（件）</label>
+        <div class="field">
+          <label>产线可用常规产能 / 待审批加班产能</label>
           <div style="display:flex;gap:6px">
-            <input type="number" class="input-text" id="noCap" value="750" min="0">
-            <input type="number" class="input-text" id="noOt" value="120" min="0">
+            <input type="number" class="input" id="fmCap" value="900" min="0" placeholder="常规产能">
+            <input type="number" class="input" id="fmOvertime" value="150" min="0" placeholder="待批加班">
           </div>
         </div>
-        <div class="form-field">
-          <label>关联库存批次号 / 库存数量（件）</label>
+        <div class="field">
+          <label>关联库存批次号 / 在库数量</label>
           <div style="display:flex;gap:6px">
-            <input type="text" class="input-text" id="noBatchId" value="B-41" style="width:90px">
-            <input type="number" class="input-text" id="noInvQty" value="200" min="0">
+            <input type="text" class="input" id="fmBatchId" value="B-01" style="width:90px" placeholder="批次号">
+            <input type="number" class="input" id="fmStockQty" value="200" min="0" placeholder="在库数">
           </div>
         </div>
-        <div class="form-field">
-          <label>QMS 批次质检状态 / 签发人</label>
+        <div class="field">
+          <label>该批次质检状态 / 质检确认人</label>
           <div style="display:flex;gap:6px">
-            <select class="input-select" id="noQmsStatus">
-              <option value="released">检验放行 (released)</option>
-              <option value="held">质量冻结 (held)</option>
-              <option value="rework_pending_inspection">返工待复检</option>
+            <select class="select" id="fmQmsStatus">
+              <option value="released">检验合格已放行</option>
+              <option value="held">质量冻结</option>
+              <option value="rework_pending_inspection">返工完成待复检</option>
             </select>
-            <input type="text" class="input-text" id="noQmsSigner" value="许文静" style="width:90px" placeholder="签发人">
+            <input type="text" class="input" id="fmQmsSigner" value="质检部" style="width:88px" placeholder="确认人">
           </div>
         </div>
       </div>
     </div>
-    <div class="modal-ft">
-      <button class="btn" onclick="HHApp.closeNewOrderModal()">取消</button>
-      <button class="btn btn-primary" onclick="HHApp.submitNewOrder()">写入快照台账并立即核对</button>
+    <div class="modal-foot">
+      <button class="btn" onclick="App.closeNewOrderModal()">取消</button>
+      <button class="btn btn-primary" onclick="App.submitNewOrder()">保存并核对</button>
     </div>
   </div>
 </div>
 
-<!-- 单行编辑模态框 -->
-<div class="modal-backdrop" id="rowEditModal">
-  <div class="modal-box">
-    <div class="modal-hd">
-      <span id="rowEditTitle">编辑台账记录</span>
-      <button class="btn btn-sm" onclick="HHApp.closeRowEditModal()">关闭</button>
+<!-- 台账单行编辑弹窗 -->
+<div class="modal-mask" id="rowModal">
+  <div class="modal-panel">
+    <div class="modal-head">
+      <span id="rowModalTitle">编辑记录</span>
+      <button class="btn btn-sm" onclick="App.closeRowModal()">关闭</button>
     </div>
-    <div class="modal-bd" id="rowEditBody"></div>
-    <div class="modal-ft">
-      <button class="btn" onclick="HHApp.closeRowEditModal()">取消</button>
-      <button class="btn btn-primary" onclick="HHApp.saveRowEdit()">保存并重算核对</button>
+    <div class="modal-content" id="rowModalBody"></div>
+    <div class="modal-foot">
+      <button class="btn" onclick="App.closeRowModal()">取消</button>
+      <button class="btn btn-primary" onclick="App.saveRowModal()">保存</button>
     </div>
   </div>
 </div>
 
 <div id="toast"></div>
 
-<script src="./enterprise-data.js"></script>
 <script src="./engine.js"></script>
-<script src="./redlines.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>
