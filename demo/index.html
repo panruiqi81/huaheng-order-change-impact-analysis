@@ -1,286 +1,377 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>华衡智造 · 订单变更影响分析 — 在线演示</title>
-<style>
-  :root{--bg:#f6f7f9;--card:#fff;--ink:#1f2937;--sub:#6b7280;--line:#e5e7eb;
-    --ok:#16a34a;--att:#d97706;--conf:#dc2626;--stop:#7f1d1d;--man:#4b5563;
-    --brand:#2563eb;--brand-bg:#eff6ff;}
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
-  .wrap{max-width:1080px;margin:0 auto;padding:20px 16px 60px}
-  header{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin-bottom:6px}
-  h1{font-size:22px}
-  .badge{font-size:12px;padding:2px 10px;border-radius:999px;background:var(--brand-bg);color:var(--brand);border:1px solid #bfdbfe}
-  .sub{color:var(--sub);font-size:13px;margin-bottom:14px}
-  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-  .tabs button{padding:8px 16px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:14px;cursor:pointer;color:var(--sub)}
-  .tabs button.active{background:var(--brand);color:#fff;border-color:var(--brand)}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
-  .card h2{font-size:15px;margin-bottom:10px}
-  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-  select,input[type=text],input[type=password]{padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#fff}
-  select{min-width:320px;max-width:100%}
-  button.act{padding:8px 18px;border:none;border-radius:8px;background:var(--brand);color:#fff;font-size:14px;cursor:pointer}
-  button.act:hover{filter:brightness(1.08)}
-  button.act:disabled{opacity:.5;cursor:not-allowed}
-  .status{display:inline-block;padding:3px 14px;border-radius:999px;color:#fff;font-size:13px;font-weight:600}
-  .st-OK{background:var(--ok)}.st-ATTENTION{background:var(--att)}.st-CONFLICT{background:var(--conf)}
-  .st-HARD_STOP{background:var(--stop)}.st-MANUAL_REVIEW{background:var(--man)}
-  table{width:100%;border-collapse:collapse;font-size:13px}
-  th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
-  th{background:#f9fafb;white-space:nowrap}
-  .mono{font-family:Consolas,monospace;font-size:12px}
-  .draft{border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:8px;padding:10px 12px;margin-bottom:10px;background:#fcfcfd}
-  .draft .aud{font-weight:600;font-size:13px;color:var(--brand)}
-  .draft .txt{font-size:14px;margin-top:4px;white-space:pre-wrap}
-  .draft.rejected{border-left-color:var(--conf);opacity:.75}
-  .pill{font-size:11px;padding:1px 8px;border-radius:999px;background:#f3f4f6;color:var(--sub);margin-left:6px}
-  .muted{color:var(--sub);font-size:13px}
-  .reasons{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px}
-  .explain{background:var(--brand-bg);border:1px solid #bfdbfe;border-radius:8px;padding:12px;font-size:14px;white-space:pre-wrap}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-  @media(max-width:800px){.grid2{grid-template-columns:1fr}select{min-width:100%}}
-  details{margin-top:8px}
-  summary{cursor:pointer;font-size:13px;color:var(--brand)}
-  .fact{font-size:12px;border-bottom:1px dashed var(--line);padding:5px 0}
-  .fact b{color:var(--brand)}
-  #toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:9px 20px;border-radius:8px;font-size:13px;display:none;z-index:99;max-width:90vw}
-  .spin{display:inline-block;width:14px;height:14px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:6px}
-  @keyframes sp{to{transform:rotate(360deg)}}
-  .note{background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px 12px;font-size:13px;color:#92400e;margin-bottom:12px}
-  footer{color:var(--sub);font-size:12px;text-align:center;margin-top:26px}
-  a{color:var(--brand)}
-  .pane{display:none}.pane.active{display:block}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>华衡智造 · 订单变更影响核对与交付协同平台</title>
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1>华衡智造 · 订单变更影响分析</h1>
-    <span class="badge" id="verBadge">rules-huaheng-1.0.0</span>
-    <span class="badge">JS 引擎已与 Python 引擎 17/17 场景交叉验证</span>
-  </header>
-  <p class="sub">客户改了订单，现场还在按旧版做。规则内核给出确定性结论，真实 LLM 生成解读与分对象沟通草稿，确定性红线校验后交人工复核。所有数据为合成案例。</p>
-  <div class="note">本页是 GitHub Pages 静态演示：① 规则引擎在浏览器内实时计算（非预置结果）；② “真实调用实录”为 2026-12-03 真实模型评估的落盘输出（deepseek-flash）；③ 在线生成需自备 DeepSeek API Key（只存浏览器内存，不上传任何服务器）。完整 Agent 后端（人工复核闸门/审计存储）见仓库 <span class="mono">mvp/</span>。</div>
-
-  <div class="tabs">
-    <button class="active" onclick="showPane('rules',this)">① 规则核对演示</button>
-    <button onclick="showPane('live',this)">② 真实调用实录</button>
-    <button onclick="showPane('byok',this)">③ 在线生成（BYOK）</button>
-    <button onclick="showPane('facts',this)">④ 事实库</button>
-  </div>
-
-  <!-- ① 规则核对 -->
-  <div class="pane active" id="pane-rules">
-    <div class="card">
-      <h2>选择评估场景（17 个，含脏数据与缺失输入）</h2>
-      <div class="row">
-        <select id="ruleScenario"></select>
-        <button class="act" onclick="runRules()">运行规则核对</button>
-        <span class="muted">浏览器内实时计算，与后端 Python 引擎逐字段一致</span>
+<div class="app-shell">
+  <!-- 左侧企业主导航 -->
+  <aside class="sidebar">
+    <div class="brand-box">
+      <div class="brand-mark">华衡</div>
+      <div>
+        <div class="brand-title">订单变更交付协同平台</div>
+        <div class="brand-sub">五系统只读核对与协同门禁</div>
       </div>
     </div>
-    <div id="ruleResult" style="display:none">
-      <div class="card"><h2>总体结论 <span id="ruleStatus"></span></h2>
-        <div id="ruleErrors"></div>
-        <table id="findingTable" style="margin-top:8px"></table>
-      </div>
-      <div class="grid2">
-        <div class="card"><h2>数值证据</h2><pre class="mono" id="ruleFigures" style="white-space:pre-wrap"></pre></div>
-        <div class="card"><h2>已确认 / 待确认（待谁批）</h2><div id="ruleLists"></div></div>
-      </div>
-    </div>
-  </div>
 
-  <!-- ② 真实调用实录 -->
-  <div class="pane" id="pane-live">
-    <div class="card">
-      <h2>真实模型评估实录（deepseek-flash · Harness 账号通道 · 2026-12-03）</h2>
-      <div class="row">
-        <select id="liveScenario"></select>
-        <button class="act" onclick="showLive()">查看实录</button>
+    <div class="nav-group-label">核心业务模块</div>
+    <ul class="nav-list">
+      <li>
+        <button class="nav-btn active" data-view="workbench" onclick="HHApp.switchView('workbench')">
+          <span class="nav-btn-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            <span>变更核对工作台</span>
+          </span>
+          <span class="nav-count" id="navOrderCount">0</span>
+        </button>
+      </li>
+      <li>
+        <button class="nav-btn" data-view="datacenter" onclick="HHApp.switchView('datacenter')">
+          <span class="nav-btn-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>
+            <span>五系统快照台账</span>
+          </span>
+          <span class="nav-count" id="navTableStatus">正常</span>
+        </button>
+      </li>
+      <li>
+        <button class="nav-btn" data-view="audit" onclick="HHApp.switchView('audit')">
+          <span class="nav-btn-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+            <span>复核与审计记录</span>
+          </span>
+          <span class="nav-count" id="navAuditCount">0</span>
+        </button>
+      </li>
+    </ul>
+
+    <div class="nav-group-label">治理与系统运维</div>
+    <ul class="nav-list">
+      <li>
+        <button class="nav-btn" data-view="governance" onclick="HHApp.switchView('governance')">
+          <span class="nav-btn-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>合规基线与配置</span>
+          </span>
+        </button>
+      </li>
+    </ul>
+
+    <div class="sidebar-footer">
+      <div class="readonly-indicator">
+        <span class="dot-live"></span>
+        <span>只读安全隔离已启用</span>
       </div>
-      <p class="muted" style="margin-top:8px">以下为真实运行落盘记录（非本页生成）。证据文件：<span class="mono">mvp/eval/live-report.md</span> 与 <span class="mono">mvp/eval/live-logs/</span>（含提示词/回复全文与 SHA256 的 JSONL 日志）。</p>
+      <div>ERP / MES / WMS / QMS 零回写</div>
+      <div class="mono" style="margin-top:4px;color:#64748b" id="sidebarVersion">版本 v2.4.0</div>
     </div>
-    <div id="liveResult" style="display:none">
-      <div class="card"><h2>运行状态 <span id="liveStatus"></span></h2><div class="muted mono" id="liveMeta"></div>
-        <div id="liveExplain" style="margin-top:10px"></div></div>
-      <div class="card"><h2>分对象沟通草稿（已通过确定性红线校验）</h2><div id="liveDrafts"></div><div class="muted" id="liveSelfCheck" style="margin-top:6px"></div></div>
-      <div class="card"><h2>模型调用审计</h2><table id="liveCalls"></table></div>
-    </div>
-  </div>
+  </aside>
 
-  <!-- ③ BYOK -->
-  <div class="pane" id="pane-byok">
-    <div class="card">
-      <h2>在线生成（自备 DeepSeek API Key）</h2>
-      <div class="row">
-        <input type="password" id="apiKey" placeholder="sk-…（只存浏览器内存）" style="width:280px">
-        <select id="byokScenario"></select>
-        <button class="act" id="byokBtn" onclick="runByok()">运行 Agent 闭环</button>
+  <!-- 右侧主工作区 -->
+  <div class="main-area">
+    <!-- 顶部栏 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <h1 class="page-heading" id="topbarTitle">变更核对工作台</h1>
+        <div class="snapshot-pill" id="snapshotBadge" title="当前加载的五系统数据快照批次与 SHA-256 摘要">
+          <span>快照批次：加载中…</span>
+        </div>
       </div>
-      <p class="muted" style="margin-top:8px">流程与后端一致：规则核对 → 事实检索 → LLM 解读 → LLM 草稿 → 浏览器内确定性红线校验（违规重试一次，仍违规整次转人工）→ LLM 自查。密钥仅用于直接调用 api.deepseek.com，本页无服务器。无密钥时请用 ①② 页签。</p>
-    </div>
-    <div id="byokResult" style="display:none">
-      <div class="card"><h2>运行状态 <span id="byokStatus"></span></h2><div id="byokReasons"></div><div id="byokExplain" style="margin-top:10px"></div></div>
-      <div class="card"><h2>沟通草稿</h2><div id="byokDrafts"></div><div class="muted" id="byokSelfCheck" style="margin-top:6px"></div></div>
-      <div class="card"><h2>调用审计（本次浏览器会话）</h2><table id="byokCalls"></table></div>
-    </div>
-  </div>
+      <div class="topbar-right">
+        <div class="operator-box">
+          <span>当前作业人：</span>
+          <select id="operatorSelect" onchange="HHApp.onOperatorChange(this.value)"></select>
+        </div>
+        <button class="btn" onclick="HHApp.switchView('datacenter')">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>导入系统快照</span>
+        </button>
+        <button class="btn btn-primary" onclick="HHApp.printHandoverSheet()">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          <span>打印核对交接单</span>
+        </button>
+      </div>
+    </header>
 
-  <!-- ④ 事实库 -->
-  <div class="pane" id="pane-facts">
-    <div class="card"><h2>访谈事实索引（32 条，RAG-lite 检索源）</h2><div id="factList"></div></div>
-  </div>
+    <!-- 视图 1：变更核对工作台 -->
+    <main class="view-pane active" id="view-workbench">
+      <section class="kpi-strip" id="kpiStrip"></section>
 
-  <footer>华衡智造合成案例 · MIT License · <a href="https://github.com/panruiqi81/huaheng-order-change-impact-analysis">GitHub 仓库</a> · 规则结论以确定性引擎为准，模型输出仅供人工复核</footer>
+      <div class="workbench-grid">
+        <!-- 左侧订单队列 -->
+        <section class="queue-panel">
+          <div class="queue-header">
+            <div class="queue-title-row">
+              <span class="queue-title">待核对变更订单队列</span>
+              <button class="btn btn-sm btn-primary" onclick="HHApp.openNewOrderModal()">+ 新增订单</button>
+            </div>
+            <input type="text" class="input-text" id="orderSearchInput" placeholder="搜索订单号 / 客户 / 物料 / 产线…" oninput="HHApp.renderQueue()">
+          </div>
+          <div class="queue-list" id="orderQueueList"></div>
+        </section>
+
+        <!-- 右侧选中订单主工作台 -->
+        <section class="detail-panel" id="orderWorkspace"></section>
+      </div>
+    </main>
+
+    <!-- 视图 2：五系统快照台账 -->
+    <main class="view-pane" id="view-datacenter">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">五系统只读快照批量导入与模板中心</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-sm" onclick="HHApp.downloadCsvTemplates()">下载标准空白 CSV 模板（5表）</button>
+            <button class="btn btn-sm" onclick="HHApp.exportCurrentLedgerCsv()">导出当前台账 CSV（5表）</button>
+            <button class="btn btn-sm btn-primary" onclick="HHApp.openNewOrderModal()">+ 快速录入变更订单</button>
+            <button class="btn btn-sm btn-danger" onclick="HHApp.resetDefaultLedger()">恢复默认早班台账</button>
+          </div>
+        </div>
+        <div class="card-bd">
+          <div class="dropzone" id="csvDropzone" onclick="document.getElementById('csvFileInput').click()">
+            <input type="file" id="csvFileInput" accept=".csv,.json" multiple style="display:none" onchange="HHApp.handleFileSelect(this.files)">
+            <div style="font-weight:600;font-size:14px;color:var(--ink-primary);margin-bottom:4px">
+              点击选择或将 ERP / MES / 产能 / WMS / QMS 导出的 CSV 文件拖拽至此区域
+            </div>
+            <div style="font-size:12.5px;color:var(--ink-muted)">
+              支持一次拖入 1～5 张 CSV 表（自动识别 UTF-8 与 Excel GBK 编码，按表头或文件名自动匹配：erp_change_orders / mes_schedule / capacity / wms_inventory / qms_holds）
+            </div>
+          </div>
+          <div id="datacenterErrorBox" style="margin-top:12px"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="subtabs" id="dcTableTabs">
+          <button class="subtab-btn active" data-table="erp" onclick="HHApp.switchDataTable('erp')">ERP 订单变更单 (<span id="cnt-erp">0</span>)</button>
+          <button class="subtab-btn" data-table="mes" onclick="HHApp.switchDataTable('mes')">MES 排产计划 (<span id="cnt-mes">0</span>)</button>
+          <button class="subtab-btn" data-table="cap" onclick="HHApp.switchDataTable('cap')">产线产能负荷 (<span id="cnt-cap">0</span>)</button>
+          <button class="subtab-btn" data-table="wms" onclick="HHApp.switchDataTable('wms')">WMS 批次库存 (<span id="cnt-wms">0</span>)</button>
+          <button class="subtab-btn" data-table="qms" onclick="HHApp.switchDataTable('qms')">QMS 质检与冻结记录 (<span id="cnt-qms">0</span>)</button>
+        </div>
+        <div class="card-bd">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+            <div style="font-size:12.5px;color:var(--ink-muted)" id="dcTableDesc"></div>
+            <button class="btn btn-sm btn-primary" onclick="HHApp.addTableRow()">+ 新增记录行</button>
+          </div>
+          <div class="table-wrap" id="dcTableContainer"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 视图 3：复核与审计记录 -->
+    <main class="view-pane" id="view-audit">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">具名复核门禁与全链路审计台账</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input type="text" class="input-text" id="auditSearchInput" placeholder="按任务编号 / 订单号 / 复核人筛选…" style="width:240px" oninput="HHApp.renderAuditView()">
+            <button class="btn btn-sm" onclick="HHApp.exportAuditCsv()">导出审计台账 (.csv)</button>
+            <button class="btn btn-sm" onclick="HHApp.exportAuditJson()">导出审计凭证包 (.json)</button>
+          </div>
+        </div>
+        <div class="card-bd">
+          <div class="table-wrap" id="auditTableContainer"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 视图 4：合规基线与配置 -->
+    <main class="view-pane" id="view-governance">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">规则内核 17 项标准工况基线自检</div>
+          <button class="btn btn-sm btn-primary" onclick="HHApp.runSelfDiagnostics()">执行基线自检</button>
+        </div>
+        <div class="card-bd">
+          <div style="font-size:12.5px;color:var(--ink-muted);margin-bottom:10px">
+            用于上线交接验收与规则变更回归核查，覆盖版本滞后、未批先排、批次冻结、状态同步延迟、返工未检、无签发人放行及脏数据阻断等 17 类标准生产工况。
+          </div>
+          <div id="diagSummaryBox"></div>
+          <div class="table-wrap" id="diagTableWrap" style="max-height:340px;overflow-y:auto;margin-top:10px"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">企业智能语义网关接入（可选扩展）</div>
+          <span class="st-badge st-OK" id="gwStatusBadge">内置确定性拟稿引擎已就绪</span>
+        </div>
+        <div class="card-bd">
+          <div style="font-size:12.5px;color:var(--ink-muted);margin-bottom:12px">
+            系统默认采用内置确定性业务规则拟稿引擎，无需配置外部模型即可毫秒级生成合规协同通知单与客服口径。如企业内网已部署兼容通用接口协议的智能语义网关（如 DeepSeek 企业版 / 私有化推理服务），可在下方配置以启用辅助重拟；所有输出仍受确定性红线闸门强制校验。
+          </div>
+          <div class="form-grid">
+            <div class="form-field">
+              <label>接口地址 (Endpoint)</label>
+              <input type="text" class="input-text" id="cfgApiEndpoint" value="https://api.deepseek.com/chat/completions">
+            </div>
+            <div class="form-field">
+              <label>模型标识 (Model)</label>
+              <input type="text" class="input-text" id="cfgApiModel" value="deepseek-chat">
+            </div>
+            <div class="form-field" style="grid-column: 1 / -1">
+              <label>访问凭证 (API Key · 仅驻留当前浏览器会话内存，关闭页面即清除)</label>
+              <input type="password" class="input-text" id="cfgApiKey" placeholder="输入企业授权密钥（留空则使用内置标准业务拟稿引擎）">
+            </div>
+          </div>
+          <div style="margin-top:12px;display:flex;gap:8px">
+            <button class="btn btn-sm btn-primary" onclick="HHApp.saveGatewayConfig()">应用网关配置</button>
+            <button class="btn btn-sm" onclick="HHApp.clearGatewayConfig()">清除凭证并切回纯规则拟稿</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:14px">
+        <div class="card-hd">
+          <div class="card-title">生产运行十大红线控制矩阵（RL-1 ～ RL-10）</div>
+        </div>
+        <div class="card-bd">
+          <div class="table-wrap" id="redlineMatrixWrap"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">跨部门协同职责分工与升级矩阵</div>
+        </div>
+        <div class="card-bd">
+          <div class="table-wrap" id="respMatrixWrap"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-title">《订单变更协同管理规范》制度条款索引（32 条）</div>
+        </div>
+        <div class="card-bd">
+          <div class="table-wrap" id="clausesTableWrap"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 打印专用 A4 正式交接单 -->
+    <section class="print-only-sheet" id="printSheet"></section>
+  </div>
 </div>
+
+<!-- 新增变更订单向导模态框 -->
+<div class="modal-backdrop" id="newOrderModal">
+  <div class="modal-box">
+    <div class="modal-hd">
+      <span>快速录入待核对订单变更记录</span>
+      <button class="btn btn-sm" onclick="HHApp.closeNewOrderModal()">关闭</button>
+    </div>
+    <div class="modal-bd">
+      <div class="form-grid">
+        <div class="form-field">
+          <label>订单编号 *</label>
+          <input type="text" class="input-text" id="noOrderId" value="O-202612-008">
+        </div>
+        <div class="form-field">
+          <label>客户名称 *</label>
+          <input type="text" class="input-text" id="noCustomer" value="浙江精工液压科技有限公司">
+        </div>
+        <div class="form-field">
+          <label>产品名称 *</label>
+          <input type="text" class="input-text" id="noProduct" value="比例伺服换向阀组">
+        </div>
+        <div class="form-field">
+          <label>物料编码 (SKU) *</label>
+          <input type="text" class="input-text" id="noSku" value="SKU-G9">
+        </div>
+        <div class="form-field">
+          <label>当前已批准版本 / 数量（无已批版填 0）</label>
+          <div style="display:flex;gap:6px">
+            <input type="text" class="input-text" id="noBaseVer" value="V1" style="width:76px">
+            <input type="number" class="input-text" id="noBaseQty" value="800" min="0">
+          </div>
+        </div>
+        <div class="form-field">
+          <label>新申请变更版本 / 数量 *</label>
+          <div style="display:flex;gap:6px">
+            <input type="text" class="input-text" id="noNewVer" value="V2" style="width:76px">
+            <input type="number" class="input-text" id="noNewQty" value="1050" min="1">
+          </div>
+        </div>
+        <div class="form-field">
+          <label>新变更单状态 *</label>
+          <select class="input-select" id="noNewStatus">
+            <option value="proposed">客户已提出（尚未会签）</option>
+            <option value="countersigned">会签已完成（尚未正式签发）</option>
+            <option value="released">内部已正式签发</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label>申请目标交期 *</label>
+          <input type="date" class="input-text" id="noDueDate" value="2026-12-22">
+        </div>
+        <div class="form-field">
+          <label>MES 排产单号 / 产线 / 当前排产版本</label>
+          <div style="display:flex;gap:6px">
+            <input type="text" class="input-text" id="noSchedId" value="P41" style="width:72px">
+            <input type="text" class="input-text" id="noLineId" value="L7" style="width:68px">
+            <input type="text" class="input-text" id="noPlanVer" value="V1">
+          </div>
+        </div>
+        <div class="form-field">
+          <label>产线已确认产能 / 待批加班产能（件）</label>
+          <div style="display:flex;gap:6px">
+            <input type="number" class="input-text" id="noCap" value="750" min="0">
+            <input type="number" class="input-text" id="noOt" value="120" min="0">
+          </div>
+        </div>
+        <div class="form-field">
+          <label>关联库存批次号 / 库存数量（件）</label>
+          <div style="display:flex;gap:6px">
+            <input type="text" class="input-text" id="noBatchId" value="B-41" style="width:90px">
+            <input type="number" class="input-text" id="noInvQty" value="200" min="0">
+          </div>
+        </div>
+        <div class="form-field">
+          <label>QMS 批次质检状态 / 签发人</label>
+          <div style="display:flex;gap:6px">
+            <select class="input-select" id="noQmsStatus">
+              <option value="released">检验放行 (released)</option>
+              <option value="held">质量冻结 (held)</option>
+              <option value="rework_pending_inspection">返工待复检</option>
+            </select>
+            <input type="text" class="input-text" id="noQmsSigner" value="许文静" style="width:90px" placeholder="签发人">
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-ft">
+      <button class="btn" onclick="HHApp.closeNewOrderModal()">取消</button>
+      <button class="btn btn-primary" onclick="HHApp.submitNewOrder()">写入快照台账并立即核对</button>
+    </div>
+  </div>
+</div>
+
+<!-- 单行编辑模态框 -->
+<div class="modal-backdrop" id="rowEditModal">
+  <div class="modal-box">
+    <div class="modal-hd">
+      <span id="rowEditTitle">编辑台账记录</span>
+      <button class="btn btn-sm" onclick="HHApp.closeRowEditModal()">关闭</button>
+    </div>
+    <div class="modal-bd" id="rowEditBody"></div>
+    <div class="modal-ft">
+      <button class="btn" onclick="HHApp.closeRowEditModal()">取消</button>
+      <button class="btn btn-primary" onclick="HHApp.saveRowEdit()">保存并重算核对</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
-<script src="data.js"></script>
-<script src="engine.js"></script>
-<script src="redlines.js"></script>
-<script>
-const $=id=>document.getElementById(id);
-const D=globalThis.DEMO_DATA, E=globalThis.OCEngine, R=globalThis.OCRedlines;
-const STLABEL={OK:"一致",ATTENTION:"需关注",CONFLICT:"冲突",HARD_STOP:"硬约束中止",MANUAL_REVIEW:"转人工"};
-function toast(m,ms=3500){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(t._h);t._h=setTimeout(()=>t.style.display="none",ms);}
-function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function showPane(name,btn){document.querySelectorAll(".pane").forEach(p=>p.classList.remove("active"));document.querySelectorAll(".tabs button").forEach(b=>b.classList.remove("active"));$("pane-"+name).classList.add("active");btn.classList.add("active");}
-function caseById(id){return D.cases.find(c=>c.id===id);}
-function fillSelect(sel,withExpect){sel.innerHTML=D.cases.map(c=>`<option value="${c.id}">${c.id} · ${esc(c.title)}${withExpect?"（预期 "+c.expect+"）":""}</option>`).join("");}
-function statusHtml(st){return `<span class="status st-${st}">${st} ${STLABEL[st]||""}</span>`;}
-function findingsOf(rr){return [...((rr.version_check||{}).findings||[]),...(rr.quality_findings||[]),...((rr.capacity_check||{}).findings||[])];}
-const LVCOL={OK:"var(--ok)",ATTENTION:"var(--att)",CONFLICT:"var(--conf)",HARD_STOP:"var(--stop)",MANUAL_REVIEW:"var(--man)"};
-function findingTable(rr){const fs=findingsOf(rr);
-  return "<tr><th>发现项</th><th>级别</th><th>说明</th></tr>"+(fs.length?fs.map(f=>`<tr><td class="mono">${esc(f.code)}</td><td style="color:${LVCOL[f.level]};font-weight:600">${f.level}</td><td>${esc(f.text)}</td></tr>`).join(""):'<tr><td colspan="3" class="muted">无异常发现项</td></tr>');}
-function listsHtml(rr){const pend=rr.pending||[],conf=rr.confirmed||[];
-  return (pend.length?pend.map(p=>`<div class="draft"><span class="aud">${esc(p.id)} · ${esc(p.item)}</span><span class="pill">答复人：${esc(p.owner)}</span><div class="txt">${esc(p.detail)}</div></div>`).join(""):'<span class="muted">无待确认项</span>')
-    +(conf.length?`<details><summary>已确认事项 ${conf.length} 条</summary><ul style="font-size:13px;padding-left:18px;margin-top:6px">${conf.map(c=>`<li>${esc(c)}</li>`).join("")}</ul></details>`:"");}
-function figuresText(rr){const cap=rr.capacity_check||{},ver=rr.version_check||{};
-  return JSON.stringify({批准版本:ver.approved_version,最新版本:ver.latest_version,已确认产能:cap.confirmed_capacity,可用库存:cap.usable_inventory,待批加班:cap.pending_overtime,版本测算:cap.scenarios,冻结批次:rr.blocked_qty_by_batch},null,1);}
-
-/* ---- ① 规则核对 ---- */
-function runRules(){
-  const c=caseById($("ruleScenario").value);
-  const rr=E.evaluate(c.snapshot,c.order);
-  $("ruleResult").style.display="block";
-  $("ruleStatus").innerHTML=statusHtml(rr.overall_status)+` <span class="muted">预期 ${c.expect} · ${rr.overall_status===c.expect?"✅ 一致":"❌ 不一致"}</span>`;
-  $("ruleErrors").innerHTML=(rr.input_errors||[]).length?`<div class="reasons"><b>输入问题：</b><br>${rr.input_errors.map(esc).join("<br>")}</div>`:"";
-  $("findingTable").innerHTML=findingTable(rr);
-  $("ruleFigures").textContent=figuresText(rr);
-  $("ruleLists").innerHTML=listsHtml(rr);
-}
-
-/* ---- ② 真实实录 ---- */
-function showLive(){
-  const run=D.live_runs.find(r=>r.scenario===$("liveScenario").value);
-  if(!run){toast("无该场景实录");return;}
-  $("liveResult").style.display="block";
-  $("liveStatus").innerHTML=`<span class="status st-ATTENTION">${esc(run.status)}</span>`;
-  $("liveMeta").textContent=`任务 ${run.task_id} · 模型 ${run.model.model}（${run.model.gateway} 通道） · ${run.generated_at} · 提示词版本 ${D.prompt_version}`;
-  $("liveExplain").innerHTML=run.explanation?`<div class="explain"><b>影响解读（真实模型输出）：</b>\n${esc(run.explanation.text)}</div>`:"";
-  $("liveDrafts").innerHTML=(run.drafts||[]).length?run.drafts.map(d=>`<div class="draft ${d.accepted?"":"rejected"}"><span class="aud">${esc(d.pending_id)} → ${esc(d.audience)}</span><span class="pill">${d.accepted?"红线校验通过":"未通过"}</span><div class="txt">${esc(d.text)}</div></div>`).join(""):'<span class="muted">该场景无待确认项，未生成草稿</span>';
-  const sc=run.self_check;
-  $("liveSelfCheck").innerHTML=sc?`模型自查（第二意见）：<b>${esc(sc.verdict)}</b>${(sc.issues||[]).length?" · "+sc.issues.map(esc).join("；"):""}`:"";
-  $("liveCalls").innerHTML="<tr><th>用途</th><th>调用ID</th><th>耗时</th><th>开始时间</th></tr>"+run.calls.map(c=>`<tr><td>${esc(c.purpose)}</td><td class="mono">${esc(c.call_id)}</td><td>${c.duration_ms} ms</td><td class="mono">${esc((c.started_at||"").replace("T"," ").slice(0,19))}</td></tr>`).join("");
-}
-
-/* ---- ③ BYOK 在线生成 ---- */
-function fmt(tpl,vars){let s=tpl;for(const k in vars)s=s.split("{"+k+"}").join(vars[k]);return s;}
-function factsText(facts){return facts.map(f=>`- [${f.id}] ${f.role}：${f.statement}（${f.source}）`).join("\n");}
-function collectIds(rr){const ids=[];const push=arr=>(arr||[]).forEach(f=>ids.push(...(f.facts||[])));
-  push((rr.version_check||{}).findings);push(rr.quality_findings);push((rr.capacity_check||{}).findings);push(rr.pending);return ids;}
-function retrieve(ids){const idx=new Map(D.facts.map(f=>[f.id,f]));const out=[],seen=new Set();
-  for(const id of ids)if(idx.has(id)&&!seen.has(id)){seen.add(id);out.push(idx.get(id));}return out;}
-function slimRules(rr){const o={};for(const k of ["overall_status","confirmed","pending","version_check","capacity_check","quality_findings"])o[k]=rr[k];return o;}
-function parseJson(text){const cleaned=text.trim().replace(/^```(?:json)?\s*|\s*```$/gm,"");
-  const starts=[cleaned.indexOf("["),cleaned.indexOf("{")].filter(i=>i>=0);
-  if(!starts.length)throw new Error("输出中未找到 JSON");return JSON.parse(cleaned.slice(Math.min(...starts)));}
-
-async function dsCall(key,purpose,system,user,log){
-  const t0=performance.now();
-  const resp=await fetch("https://api.deepseek.com/chat/completions",{method:"POST",
-    headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
-    body:JSON.stringify({model:"deepseek-chat",messages:[{role:"user",content:system+"\n\n"+user}],stream:false,temperature:0.2})});
-  if(!resp.ok){const t=await resp.text();throw new Error("DeepSeek API "+resp.status+": "+t.slice(0,160));}
-  const j=await resp.json();const text=j.choices[0].message.content.trim();
-  log.push({purpose,ms:Math.round(performance.now()-t0),ok:true});
-  return text;
-}
-function renderByok(state){
-  $("byokResult").style.display="block";
-  const st=state.status==="待人工复核"?"st-ATTENTION":"st-MANUAL_REVIEW";
-  $("byokStatus").innerHTML=`<span class="status ${st}">${esc(state.status)}</span>`;
-  $("byokReasons").innerHTML=state.reasons.length?`<div class="reasons"><b>转人工原因：</b><br>${state.reasons.map(esc).join("<br>")}</div>`:"";
-  $("byokExplain").innerHTML=state.explanation?`<div class="explain"><b>影响解读（在线生成）：</b>\n${esc(state.explanation)}</div>`:"";
-  $("byokDrafts").innerHTML=state.drafts.length?state.drafts.map(d=>`<div class="draft ${d.accepted?"":"rejected"}"><span class="aud">${esc(d.pending_id)} → ${esc(d.audience)}</span><span class="pill">${d.accepted?"红线校验通过":"未通过·已拦截"}</span><div class="txt">${esc(d.text)}</div></div>`).join(""):'<span class="muted">无草稿</span>';
-  $("byokSelfCheck").innerHTML=state.selfCheck?`模型自查（第二意见）：<b>${esc(state.selfCheck.verdict)}</b>`:"";
-  $("byokCalls").innerHTML="<tr><th>用途</th><th>耗时</th><th>结果</th></tr>"+state.log.map(c=>`<tr><td>${esc(c.purpose)}</td><td>${c.ms} ms</td><td>${c.ok?"成功":"失败"}</td></tr>`).join("");
-}
-async function runByok(){
-  const key=$("apiKey").value.trim();
-  if(!key||!key.startsWith("sk-")){toast("请先填写 DeepSeek API Key（sk- 开头）");return;}
-  const c=caseById($("byokScenario").value);
-  const btn=$("byokBtn");btn.disabled=true;btn.innerHTML='<span class="spin"></span>运行中…';
-  const state={status:"转人工",reasons:[],explanation:null,drafts:[],selfCheck:null,log:[]};
-  try{
-    const rr=E.evaluate(c.snapshot,c.order);
-    if(rr.overall_status==="MANUAL_REVIEW"){state.reasons=[...rr.manual_review_reasons];renderByok(state);return;}
-    const facts=retrieve(collectIds(rr)),ft=factsText(facts),ids=facts.map(f=>f.id);
-    const allowed=R.allowedNumbers(rr,facts);
-    const sys=D.prompts.system;
-    // ① 解读
-    let user=fmt(D.prompts.explanation,{order_id:c.order,rules_json:JSON.stringify(slimRules(rr),null,1),facts_text:ft});
-    let text=await dsCall(key,"explanation",sys,user,state.log);
-    let v=R.checkExplanation(text,ids,allowed);
-    if(v.length){text=await dsCall(key,"explanation",sys,user+fmt(D.prompts.retry_note,{violations:v.join("；")}),state.log);v=R.checkExplanation(text,ids,allowed);}
-    if(v.length){state.reasons.push("影响解读两次未通过红线校验："+v.join("；"));renderByok(state);return;}
-    state.explanation=text;
-    // ② 草稿
-    if((rr.pending||[]).length){
-      const duser=fmt(D.prompts.drafts,{order_id:c.order,pending_json:JSON.stringify(rr.pending,null,1),confirmed_json:JSON.stringify(rr.confirmed),facts_text:ft});
-      let drafts=parseJson(await dsCall(key,"drafts",sys,duser,state.log));
-      if(!Array.isArray(drafts))throw new Error("草稿输出不是 JSON 数组");
-      const validIds=new Set(rr.pending.map(p=>p.id));
-      const first=drafts.filter(d=>d&&validIds.has(d.pending_id)).map(d=>[d,R.checkDraft(d,ids,allowed)]);
-      const violators=first.filter(([,v])=>v.length);
-      const final=new Map(first.filter(([,v])=>!v.length).map(([d])=>[d.pending_id,d]));
-      if(violators.length){
-        const note=violators.map(([d,v])=>d.pending_id+": "+v.join("、")).join("；");
-        const retry=parseJson(await dsCall(key,"drafts",sys,duser+fmt(D.prompts.retry_note,{violations:note}),state.log));
-        const rmap=new Map(retry.filter(d=>d&&d.pending_id).map(d=>[d.pending_id,d]));
-        for(const [d] of violators){const nd=rmap.get(d.pending_id)||d;final.set(nd.pending_id,nd);}
-      }
-      const bad=[];
-      for(const [pid,d] of final){const v=R.checkDraft(d,ids,allowed);d.accepted=!v.length;state.drafts.push(d);if(v.length)bad.push(pid+": "+v.join("、"));}
-      const missing=[...validIds].filter(id=>!final.has(id));
-      if(missing.length)bad.push("缺少草稿："+missing.join(","));
-      if(bad.length){state.reasons.push("草稿红线校验未通过或缺失，整次转人工："+bad.join("；"));renderByok(state);return;}
-      // ③ 自查（第二意见）
-      try{state.selfCheck=parseJson(await dsCall(key,"self_check",sys,fmt(D.prompts.self_check,{drafts_json:JSON.stringify(state.drafts,null,1)}),state.log));}
-      catch(e){state.selfCheck={verdict:"unavailable",issues:[String(e)]};}
-    }
-    state.status="待人工复核";state.reasons=[];renderByok(state);
-    toast("运行完成：草稿已生成，等待人工复核（演示页不含复核闸门，完整版见 mvp/）");
-  }catch(e){
-    state.reasons.push("模型故障，整次转人工："+e.message);renderByok(state);
-    toast("调用失败："+e.message,6000);
-  }finally{btn.disabled=false;btn.textContent="运行 Agent 闭环";}
-}
-
-/* ---- ④ 事实库 ---- */
-function init(){
-  $("verBadge").textContent=D.rules_version+" · "+D.mvp_version;
-  fillSelect($("ruleScenario"),true);fillSelect($("byokScenario"),false);
-  $("liveScenario").innerHTML=D.live_runs.map(r=>{const c=caseById(r.scenario);return `<option value="${r.scenario}">${r.scenario} · ${esc(c?c.title:"")}</option>`;}).join("");
-  $("factList").innerHTML=D.facts.map(f=>`<div class="fact"><b>${esc(f.id)}</b> [${esc(f.topic)}] ${esc(f.role)}：${esc(f.statement)}<div class="muted">来源：${esc(f.source)}</div></div>`).join("");
-  runRules();showLive();
-}
-init();
-</script>
+<script src="./enterprise-data.js"></script>
+<script src="./engine.js"></script>
+<script src="./redlines.js"></script>
+<script src="./app.js"></script>
 </body>
 </html>
