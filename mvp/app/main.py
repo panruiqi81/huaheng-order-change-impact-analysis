@@ -1,30 +1,39 @@
-"""REST API 与工作台入口。
+"""REST API 与企业订单变更协同系统入口。
 
 运行（mvp/ 目录下）：
     python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-接口契约见 docs/系统架构设计.md 第 5 节；自动文档 /docs。
+容器公网环境（如魔搭创空间 Docker）：
+    python -m uvicorn app.main:app --host 0.0.0.0 --port 7860
 """
 
 from __future__ import annotations
 
 import threading
+from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from oc_checker.constants import LEVEL_LABEL, RULES_VERSION  # noqa: E402
-from oc_checker.models import load_snapshot  # noqa: E402
 from oc_checker.rules import evaluate  # noqa: E402
 from eval.cases import CASES  # noqa: E402
 
 from . import MVP_ROOT, MVP_VERSION, PROMPT_VERSION
-from .agent import BASE_SNAPSHOT, load_scenario, run_agent
+from .agent import load_scenario, run_agent
 from .facts import load_facts
 from .gateway import GatewayError, ModelGateway, detect_kind
 from .store import ReviewError, RunStore
+from .workspace_service import (
+    WorkspaceValidationError,
+    analyze_workspace_order,
+    ask_workspace_assistant,
+    list_recent_calls,
+    list_workspace_confirmations,
+    save_workspace_confirmation,
+)
 
-app = FastAPI(title="华衡智造 · 订单变更影响分析与待确认沟通智能体", version=MVP_VERSION)
+app = FastAPI(title="订单变更影响分析与待确认沟通系统", version=MVP_VERSION)
 
 _gateway_lock = threading.Lock()
 _gateway: ModelGateway | None = None
@@ -55,6 +64,30 @@ class ReviewRequest(BaseModel):
     note: str = ""
 
 
+class WorkspaceAnalyzeRequest(BaseModel):
+    order_id: str = ""
+    order_meta: dict[str, Any] = Field(default_factory=dict)
+    tables: dict[str, Any] = Field(default_factory=dict)
+    errors: list[str] = Field(default_factory=list)
+
+
+class WorkspaceAskRequest(BaseModel):
+    question: str = ""
+    order_id: str = ""
+    order_meta: dict[str, Any] = Field(default_factory=dict)
+    tables: dict[str, Any] = Field(default_factory=dict)
+    errors: list[str] = Field(default_factory=list)
+
+
+class WorkspaceConfirmRequest(BaseModel):
+    order_id: str = ""
+    reviewer: str = ""
+    dept: str = ""
+    decision: str = ""
+    note: str = ""
+    overall_status: str = ""
+
+
 @app.get("/api/health")
 def health():
     gw = get_gateway()
@@ -70,6 +103,42 @@ def health():
     }
 
 
+# ---- 企业通用工作台接口 ----
+@app.post("/api/workspace/analyze")
+def workspace_analyze(req: WorkspaceAnalyzeRequest):
+    try:
+        return analyze_workspace_order(req.model_dump(), get_gateway())
+    except WorkspaceValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/workspace/ask")
+def workspace_ask(req: WorkspaceAskRequest):
+    try:
+        return ask_workspace_assistant(req.model_dump(), get_gateway())
+    except WorkspaceValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/workspace/confirm")
+def workspace_confirm(req: WorkspaceConfirmRequest):
+    try:
+        return save_workspace_confirmation(req.model_dump())
+    except WorkspaceValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/api/workspace/confirmations")
+def workspace_confirmations():
+    return list_workspace_confirmations()
+
+
+@app.get("/api/workspace/calls")
+def workspace_calls():
+    return list_recent_calls()
+
+
+# ---- 原有评估与回归接口（保持完整兼容） ----
 @app.get("/api/facts")
 def facts():
     return list(load_facts().values())
@@ -82,11 +151,10 @@ def scenarios():
 
 @app.post("/api/check")
 def check(req: CheckRequest):
-    """纯规则核对（不调用模型）。"""
     try:
         snap, scenario_id = load_scenario(req.scenario)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     result = evaluate(snap, req.order_id)
     result["scenario"] = scenario_id
     result["level_label"] = LEVEL_LABEL.get(result["overall_status"], result["overall_status"])
@@ -95,11 +163,10 @@ def check(req: CheckRequest):
 
 @app.post("/api/agent/run")
 def agent_run(req: CheckRequest):
-    """完整 Agent 闭环；模型故障/脏数据返回 200 + status=转人工（f32）。"""
     try:
         return run_agent(req.order_id, req.scenario, get_gateway(), _store)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/api/agent/runs/{task_id}")
@@ -126,7 +193,7 @@ def review(req: ReviewRequest):
     try:
         return _store.review(req.task_id, req.reviewer, req.decision, req.note)
     except ReviewError as exc:
-        raise HTTPException(status_code=409, detail=str(exc))
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 app.mount("/", StaticFiles(directory=MVP_ROOT / "static", html=True), name="static")
