@@ -1,249 +1,308 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>华衡订单变更影响分析 · Agent 工作台</title>
-<style>
-  :root{
-    --bg:#f6f7f9; --card:#fff; --ink:#1f2937; --sub:#6b7280; --line:#e5e7eb;
-    --ok:#16a34a; --att:#d97706; --conf:#dc2626; --stop:#7f1d1d; --man:#4b5563;
-    --brand:#2563eb; --brand-bg:#eff6ff;
-  }
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
-  .wrap{max-width:1080px;margin:0 auto;padding:20px 16px 60px}
-  header{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin-bottom:6px}
-  h1{font-size:22px}
-  .badge{font-size:12px;padding:2px 10px;border-radius:999px;background:var(--brand-bg);color:var(--brand);border:1px solid #bfdbfe}
-  .sub{color:var(--sub);font-size:13px;margin-bottom:18px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
-  .card h2{font-size:15px;margin-bottom:10px;display:flex;align-items:center;gap:8px}
-  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-  select,input[type=text]{padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:14px;background:#fff}
-  select{min-width:340px}
-  button{padding:8px 18px;border:none;border-radius:8px;background:var(--brand);color:#fff;font-size:14px;cursor:pointer}
-  button:hover{filter:brightness(1.08)}
-  button:disabled{opacity:.5;cursor:not-allowed}
-  button.ghost{background:#fff;color:var(--brand);border:1px solid var(--brand)}
-  button.danger{background:var(--conf)}
-  button.green{background:var(--ok)}
-  .status{display:inline-block;padding:3px 14px;border-radius:999px;color:#fff;font-size:13px;font-weight:600}
-  .st-OK{background:var(--ok)} .st-ATTENTION{background:var(--att)} .st-CONFLICT{background:var(--conf)}
-  .st-HARD_STOP{background:var(--stop)} .st-MANUAL_REVIEW{background:var(--man)}
-  .st-wait{background:var(--att)} .st-manual{background:var(--man)} .st-reviewed{background:var(--ok)}
-  table{width:100%;border-collapse:collapse;font-size:13px}
-  th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
-  th{background:#f9fafb;white-space:nowrap}
-  .mono{font-family:Consolas,monospace;font-size:12px}
-  .draft{border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:8px;padding:10px 12px;margin-bottom:10px;background:#fcfcfd}
-  .draft .aud{font-weight:600;font-size:13px;color:var(--brand)}
-  .draft .txt{font-size:14px;margin-top:4px;white-space:pre-wrap}
-  .draft.rejected{border-left-color:var(--conf);opacity:.75}
-  .pill{font-size:11px;padding:1px 8px;border-radius:999px;background:#f3f4f6;color:var(--sub);margin-left:6px}
-  .muted{color:var(--sub);font-size:13px}
-  .reasons{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;border-radius:8px;padding:10px 12px;font-size:13px;margin-top:10px}
-  .explain{background:var(--brand-bg);border:1px solid #bfdbfe;border-radius:8px;padding:12px;font-size:14px;white-space:pre-wrap}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-  @media(max-width:800px){.grid2{grid-template-columns:1fr}select{min-width:100%}}
-  .hist-item{display:flex;justify-content:space-between;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;cursor:pointer;font-size:13px;background:#fff}
-  .hist-item:hover{border-color:var(--brand)}
-  details{margin-top:8px}
-  summary{cursor:pointer;font-size:13px;color:var(--brand)}
-  .fact{font-size:12px;border-bottom:1px dashed var(--line);padding:5px 0}
-  .fact b{color:var(--brand)}
-  #toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:9px 20px;border-radius:8px;font-size:13px;display:none;z-index:99;max-width:90vw}
-  .spin{display:inline-block;width:14px;height:14px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:-2px;margin-right:6px}
-  @keyframes sp{to{transform:rotate(360deg)}}
-  footer{color:var(--sub);font-size:12px;text-align:center;margin-top:26px}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>订单变更协同系统</title>
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1>华衡订单变更影响分析 · Agent 工作台</h1>
-    <span class="badge" id="ver">mvp</span>
-    <span class="badge" id="gw">模型通道：…</span>
-  </header>
-  <p class="sub">规则内核给出确定性结论 → 真实 LLM 生成解读与分对象沟通草稿 → 确定性红线校验 → 人工复核闸门。所有数据为合成案例快照；草稿仅供复核，不写回任何生产系统。</p>
-
-  <div class="card">
-    <h2>① 选择场景并运行</h2>
-    <div class="row">
-      <select id="scenario"></select>
-      <input type="text" id="orderId" value="O-202610-001" style="width:160px">
-      <button id="runBtn" onclick="runAgent()">运行 Agent 核对</button>
-      <span class="muted" id="runHint">真实模型通道每次运行约 30–90 秒</span>
-    </div>
-  </div>
-
-  <div id="result" style="display:none">
-    <div class="card">
-      <h2>② 运行结果 <span id="runStatus"></span></h2>
-      <div class="muted mono" id="taskMeta"></div>
-      <div id="reasons"></div>
-      <div id="explainBox" style="margin-top:10px"></div>
+<div class="layout">
+  <!-- 左侧简洁主导航 -->
+  <aside class="sidebar">
+    <div class="logo-bar">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+      </div>
+      <span class="logo-text" id="brandTitleText">订单变更协同</span>
     </div>
 
-    <div class="grid2">
+    <ul class="nav-menu">
+      <li>
+        <button class="nav-item active" data-page="orders" onclick="App.go('orders')">
+          <span class="nav-item-label">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            <span>订单核对</span>
+          </span>
+          <span class="nav-badge" id="navOrderCount">0</span>
+        </button>
+      </li>
+      <li>
+        <button class="nav-item" data-page="ledger" onclick="App.go('ledger')">
+          <span class="nav-item-label">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+            <span>数据台账</span>
+          </span>
+        </button>
+      </li>
+      <li>
+        <button class="nav-item" data-page="records" onclick="App.go('records')">
+          <span class="nav-item-label">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+            <span>确认记录</span>
+          </span>
+          <span class="nav-badge" id="navRecordCount">0</span>
+        </button>
+      </li>
+      <li>
+        <button class="nav-item" data-page="settings" onclick="App.go('settings')">
+          <span class="nav-item-label">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+            <span>系统设置</span>
+          </span>
+        </button>
+      </li>
+    </ul>
+  </aside>
+
+  <!-- 右侧主区域 -->
+  <div class="content-shell">
+    <header class="header-bar">
+      <h1 class="header-title" id="pageTitle">订单核对</h1>
+      <div class="header-actions">
+        <button class="btn" onclick="App.go('ledger')">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>导入表格</span>
+        </button>
+        <button class="btn" id="btnPrintTop" onclick="App.printSheet()" style="display:none">
+          <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          <span>打印确认单</span>
+        </button>
+        <button class="btn btn-primary" onclick="App.openNewOrderModal()">+ 新建订单</button>
+      </div>
+    </header>
+
+    <!-- 页面 1：订单核对工作台 -->
+    <main class="page-view active" id="page-orders">
+      <div id="ordersPageContainer"></div>
+    </main>
+
+    <!-- 页面 2：数据台账与导入导出 -->
+    <main class="page-view" id="page-ledger">
       <div class="card">
-        <h2>规则核对（确定性内核）</h2>
-        <table id="ruleTable"></table>
-        <details><summary>数值证据</summary><pre class="mono" id="figures" style="white-space:pre-wrap;margin-top:6px"></pre></details>
+        <div class="card-header">
+          <span class="card-title">业务数据表格导入与导出</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-sm" onclick="App.downloadTemplates()">下载 CSV 导入模板</button>
+            <button class="btn btn-sm" onclick="App.exportAllCsv()">导出当前数据</button>
+            <button class="btn btn-sm" onclick="App.loadSampleData()">载入示例数据</button>
+            <button class="btn btn-sm btn-danger-outline" onclick="App.clearAllData()">清空全部数据</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="upload-zone" id="csvDropzone" onclick="document.getElementById('csvInput').click()">
+            <input type="file" id="csvInput" accept=".csv,.json" multiple style="display:none" onchange="App.handleFiles(this.files)">
+            <div style="font-weight:600;font-size:14px;margin-bottom:4px">点击选择 CSV 文件，或将文件直接拖入此处</div>
+            <div style="font-size:12.5px;color:var(--text-muted)">支持订单变更单、排产计划、产线产能、库存批次、质检记录表格（自动识别 Excel 导出的 GBK 与 UTF-8 编码）</div>
+          </div>
+          <div id="importNoticeBox" style="margin-top:12px"></div>
+        </div>
       </div>
+
       <div class="card">
-        <h2>待确认项（来自规则，不由模型编造）</h2>
-        <div id="pending"></div>
+        <div class="tab-bar" id="ledgerTabBar" style="margin-bottom:0;border:none;border-bottom:1px solid var(--border);border-radius:var(--radius-lg) var(--radius-lg) 0 0">
+          <button class="tab-link active" data-tbl="erp" onclick="App.switchTable('erp')">订单变更单 (<span id="cnt-erp">0</span>)</button>
+          <button class="tab-link" data-tbl="mes" onclick="App.switchTable('mes')">车间排产计划 (<span id="cnt-mes">0</span>)</button>
+          <button class="tab-link" data-tbl="cap" onclick="App.switchTable('cap')">产线可用产能 (<span id="cnt-cap">0</span>)</button>
+          <button class="tab-link" data-tbl="wms" onclick="App.switchTable('wms')">在库物料批次 (<span id="cnt-wms">0</span>)</button>
+          <button class="tab-link" data-tbl="qms" onclick="App.switchTable('qms')">批次质检记录 (<span id="cnt-qms">0</span>)</button>
+        </div>
+        <div class="card-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap">
+            <span style="font-size:13px;color:var(--text-muted)" id="ledgerTableHint"></span>
+            <button class="btn btn-sm btn-primary" onclick="App.openRowModal(-1)">+ 添加记录</button>
+          </div>
+          <div class="table-scroll" id="ledgerTableWrap"></div>
+        </div>
       </div>
-    </div>
+    </main>
 
-    <div class="card">
-      <h2>③ 分对象沟通草稿（LLM 生成 · 已过红线校验）</h2>
-      <div id="drafts"></div>
-      <div id="selfCheck" class="muted" style="margin-top:6px"></div>
-    </div>
-
-    <div class="card" id="reviewCard">
-      <h2>④ 人工复核闸门</h2>
-      <div class="row">
-        <input type="text" id="reviewer" placeholder="复核人姓名（必填）" style="width:180px">
-        <input type="text" id="reviewComment" placeholder="复核意见（可选）" style="flex:1;min-width:200px">
-        <button class="green" onclick="doReview('approve')">确认通过</button>
-        <button class="danger" onclick="doReview('reject')">驳回</button>
+    <!-- 页面 3：确认记录 -->
+    <main class="page-view" id="page-records">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">订单变更确认记录</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input type="text" class="input" id="recordSearch" placeholder="搜索订单号或确认人…" style="width:210px" oninput="App.renderRecords()">
+            <button class="btn btn-sm" onclick="App.exportRecordsCsv()">导出记录 (.csv)</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="table-scroll" id="recordsTableWrap"></div>
+        </div>
       </div>
-      <p class="muted" style="margin-top:8px">复核只写入本地审计记录；转人工的运行不可复核，须修正后重新运行。复核不可重复。</p>
-    </div>
+    </main>
 
-    <div class="card">
-      <h2>模型调用审计</h2>
-      <table id="callTable"></table>
-    </div>
+    <!-- 页面 4：系统设置 -->
+    <main class="page-view" id="page-settings">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">企业信息与单据设置</span>
+        </div>
+        <div class="card-body">
+          <div class="form-2col">
+            <div class="field">
+              <label>企业或部门名称（显示在系统左上角及打印单据抬头，留空则显示通用名称）</label>
+              <input type="text" class="input" id="setOrgName" placeholder="例如：精密制造事业部">
+            </div>
+            <div class="field">
+              <label>默认确认人姓名（可选，方便快速填写确认单）</label>
+              <input type="text" class="input" id="setDefaultUser" placeholder="输入您的姓名">
+            </div>
+          </div>
+          <div style="margin-top:12px">
+            <button class="btn btn-sm btn-primary" onclick="App.saveBasicSettings()">保存设置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">智能分析与问答服务状态</span>
+          <span class="tag tag-OK" id="llmStatusTag">检测中…</span>
+        </div>
+        <div class="card-body">
+          <p style="font-size:13px;color:var(--text-muted);margin-bottom:14px" id="llmStatusDesc">
+            系统优先通过后端已配置的大模型服务生成沟通草稿与订单问答；若在离线单页环境下使用，也可在下方配置兼容 OpenAI 接口协议的服务密钥直连调用。
+          </p>
+          <div class="form-2col">
+            <div class="field">
+              <label>自定义接口地址（可选，仅离线单页模式需要）</label>
+              <input type="text" class="input" id="setApiUrl" value="https://api.deepseek.com/chat/completions">
+            </div>
+            <div class="field">
+              <label>模型名称</label>
+              <input type="text" class="input" id="setApiModel" value="deepseek-chat">
+            </div>
+            <div class="field" style="grid-column: 1 / -1">
+              <label>接口密钥（仅保存在当前浏览器会话内存，不上传存储）</label>
+              <input type="password" class="input" id="setApiKey" placeholder="后端已就绪时无需填写">
+            </div>
+          </div>
+          <div style="margin-top:12px;display:flex;gap:8px">
+            <button class="btn btn-sm btn-primary" onclick="App.saveClientApiConfig()">应用自定义接口</button>
+            <button class="btn btn-sm" onclick="App.clearClientApiConfig()">恢复默认后端服务</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 打印确认单专用视图 -->
+    <section class="print-sheet" id="printArea"></section>
   </div>
-
-  <div class="grid2">
-    <div class="card">
-      <h2>运行历史（本地审计）</h2>
-      <div id="history"><span class="muted">加载中…</span></div>
-    </div>
-    <div class="card">
-      <h2>业务事实库（RAG-lite 检索源）</h2>
-      <details><summary id="factCount">展开查看</summary><div id="facts"></div></details>
-    </div>
-  </div>
-
-  <footer>华衡智造合成案例 · 开源课程项目 · <a href="https://github.com/panruiqi81/huaheng-order-change-impact-analysis">GitHub 仓库</a> · 本页所有结论以规则内核为准，模型输出仅供人工复核</footer>
 </div>
+
+<!-- 新建订单变更弹窗 -->
+<div class="modal-mask" id="newOrderModal">
+  <div class="modal-panel">
+    <div class="modal-head">
+      <span>录入订单变更信息</span>
+      <button class="btn btn-sm" onclick="App.closeNewOrderModal()">关闭</button>
+    </div>
+    <div class="modal-content">
+      <div class="form-2col">
+        <div class="field">
+          <label>订单编号 *</label>
+          <input type="text" class="input" id="fmOrderId" placeholder="例如：SO-20261201">
+        </div>
+        <div class="field">
+          <label>客户名称</label>
+          <input type="text" class="input" id="fmCustomer" placeholder="选填，例如：华东机电设备厂">
+        </div>
+        <div class="field">
+          <label>产品 / 物料名称</label>
+          <input type="text" class="input" id="fmProduct" placeholder="例如：伺服驱动器组件">
+        </div>
+        <div class="field">
+          <label>物料编码 (SKU)</label>
+          <input type="text" class="input" id="fmSku" placeholder="例如：MAT-101">
+        </div>
+        <div class="field">
+          <label>原已确认版本与数量（若为首次下单无旧版可填 0）</label>
+          <div style="display:flex;gap:6px">
+            <input type="text" class="input" id="fmOldVer" value="V1" style="width:74px">
+            <input type="number" class="input" id="fmOldQty" value="1000" min="0" placeholder="原数量">
+          </div>
+        </div>
+        <div class="field">
+          <label>新变更版本与申请数量 *</label>
+          <div style="display:flex;gap:6px">
+            <input type="text" class="input" id="fmNewVer" value="V2" style="width:74px">
+            <input type="number" class="input" id="fmNewQty" value="1200" min="1" placeholder="新数量">
+          </div>
+        </div>
+        <div class="field">
+          <label>新变更单当前审批状态 *</label>
+          <select class="select" id="fmNewStatus">
+            <option value="proposed">客户刚提出（待内部会签）</option>
+            <option value="countersigned">部门已会签（待正式签发）</option>
+            <option value="released">已正式签发生效</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>要求交货日期 *</label>
+          <input type="date" class="input" id="fmDueDate">
+        </div>
+        <div class="field">
+          <label>车间排产单号 / 产线 / 当前生产版本</label>
+          <div style="display:flex;gap:6px">
+            <input type="text" class="input" id="fmSchedId" value="P-01" style="width:76px" placeholder="排产单">
+            <input type="text" class="input" id="fmLineId" value="1号线" style="width:76px" placeholder="产线">
+            <input type="text" class="input" id="fmPlanVer" value="V1" placeholder="生产版本">
+          </div>
+        </div>
+        <div class="field">
+          <label>产线可用常规产能 / 待审批加班产能</label>
+          <div style="display:flex;gap:6px">
+            <input type="number" class="input" id="fmCap" value="900" min="0" placeholder="常规产能">
+            <input type="number" class="input" id="fmOvertime" value="150" min="0" placeholder="待批加班">
+          </div>
+        </div>
+        <div class="field">
+          <label>关联库存批次号 / 在库数量</label>
+          <div style="display:flex;gap:6px">
+            <input type="text" class="input" id="fmBatchId" value="B-01" style="width:90px" placeholder="批次号">
+            <input type="number" class="input" id="fmStockQty" value="200" min="0" placeholder="在库数">
+          </div>
+        </div>
+        <div class="field">
+          <label>该批次质检状态 / 质检确认人</label>
+          <div style="display:flex;gap:6px">
+            <select class="select" id="fmQmsStatus">
+              <option value="released">检验合格已放行</option>
+              <option value="held">质量冻结</option>
+              <option value="rework_pending_inspection">返工完成待复检</option>
+            </select>
+            <input type="text" class="input" id="fmQmsSigner" value="质检部" style="width:88px" placeholder="确认人">
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" onclick="App.closeNewOrderModal()">取消</button>
+      <button class="btn btn-primary" onclick="App.submitNewOrder()">保存并核对</button>
+    </div>
+  </div>
+</div>
+
+<!-- 台账单行编辑弹窗 -->
+<div class="modal-mask" id="rowModal">
+  <div class="modal-panel">
+    <div class="modal-head">
+      <span id="rowModalTitle">编辑记录</span>
+      <button class="btn btn-sm" onclick="App.closeRowModal()">关闭</button>
+    </div>
+    <div class="modal-content" id="rowModalBody"></div>
+    <div class="modal-foot">
+      <button class="btn" onclick="App.closeRowModal()">取消</button>
+      <button class="btn btn-primary" onclick="App.saveRowModal()">保存</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast"></div>
 
-<script>
-const $=id=>document.getElementById(id);
-let currentRun=null;
-function toast(msg,ms=3200){const t=$('toast');t.textContent=msg;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',ms);}
-async function api(path,opt){const r=await fetch(path,opt);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.detail||('HTTP '+r.status));return j;}
-function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-const STLABEL={OK:'一致',ATTENTION:'有关注项',CONFLICT:'存在冲突',HARD_STOP:'硬停止',MANUAL_REVIEW:'转人工'};
-
-async function init(){
-  try{
-    const h=await api('/api/health');
-    $('ver').textContent=h.mvp_version+' · '+h.prompt_version;
-    $('gw').textContent='模型通道：'+h.gateway+(h.gateway==='fake'?'（离线演示）':h.gateway==='none'?'（未配置→转人工）':'（真实调用）');
-    const sc=await api('/api/scenarios');
-    $('scenario').innerHTML=sc.map(s=>`<option value="${esc(s.id)}">${esc(s.id)} · ${esc(s.title)}</option>`).join('');
-    const f=await api('/api/facts');
-    $('factCount').textContent=`展开查看 ${f.length} 条事实（抽取自业务发现报告）`;
-    $('facts').innerHTML=f.map(x=>`<div class="fact"><b>${esc(x.id)}</b> [${esc(x.topic)}] ${esc(x.role)}：${esc(x.statement)}<div class="muted">来源：${esc(x.source)}</div></div>`).join('');
-    loadHistory();
-  }catch(e){toast('初始化失败：'+e.message);}
-}
-async function loadHistory(){
-  try{
-    const runs=await api('/api/agent/runs');
-    $('history').innerHTML=runs.length?runs.slice(0,20).map(r=>
-      `<div class="hist-item" onclick="loadRun('${esc(r.task_id)}')">
-        <span class="mono">${esc(r.task_id)}</span>
-        <span>${esc(r.scenario)} · ${esc(r.status)}</span>
-        <span class="muted">${esc((r.generated_at||'').replace('T',' ').slice(0,19))}</span>
-      </div>`).join(''):'<span class="muted">暂无运行记录</span>';
-  }catch(e){$('history').innerHTML='<span class="muted">加载失败</span>';}
-}
-async function runAgent(){
-  const btn=$('runBtn');btn.disabled=true;btn.innerHTML='<span class="spin"></span>运行中…';
-  $('runHint').textContent='规则核对 → 事实检索 → LLM 解读 → LLM 草稿 → 红线校验 → 自查，请稍候';
-  try{
-    const run=await api('/api/agent/run',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({order_id:$('orderId').value.trim(),scenario:$('scenario').value})});
-    renderRun(run);loadHistory();
-    toast(run.status==='待人工复核'?'运行完成：草稿已生成，等待人工复核':'运行完成：'+run.status);
-  }catch(e){toast('运行失败：'+e.message,5000);}
-  btn.disabled=false;btn.textContent='运行 Agent 核对';
-  $('runHint').textContent='真实模型通道每次运行约 30–90 秒';
-}
-async function loadRun(taskId){
-  try{renderRun(await api('/api/agent/runs/'+encodeURIComponent(taskId)));}
-  catch(e){toast('加载失败：'+e.message);}
-}
-function renderRun(run){
-  currentRun=run;$('result').style.display='block';
-  const stCls={'待人工复核':'st-wait','转人工':'st-manual','已复核':'st-reviewed','已驳回':'st-manual'}[run.status]||'st-manual';
-  $('runStatus').innerHTML=`<span class="status ${stCls}">${esc(run.status)}</span>`;
-  const t=run.task||{};const tm=t.model||{};
-  $('taskMeta').textContent=`任务 ${t.task_id||''} · 场景 ${run.scenario} · 订单 ${run.order_id} · 模型 ${tm.model||'—'}（${tm.gateway||'无通道'}） · ${t.generated_at||''}`;
-  $('reasons').innerHTML=(run.manual_review_reasons||[]).length?
-    `<div class="reasons"><b>转人工原因：</b><br>${run.manual_review_reasons.map(esc).join('<br>')}</div>`:'';
-  const ex=run.explanation;
-  $('explainBox').innerHTML=ex?`<div class="explain"><b>影响解读（LLM）：</b>\n${esc(ex.text)}</div>`:'';
-  const rr=run.rules_result||{};
-  const findings=[...((rr.version_check||{}).findings||[]),...(rr.quality_findings||[]),...((rr.capacity_check||{}).findings||[])];
-  const LVCOL={OK:'var(--ok)',ATTENTION:'var(--att)',CONFLICT:'var(--conf)',HARD_STOP:'var(--stop)',MANUAL_REVIEW:'var(--man)'};
-  $('ruleTable').innerHTML='<tr><th>发现项</th><th>级别</th><th>说明</th></tr>'+
-    (findings.length?findings.map(c=>
-      `<tr><td class="mono">${esc(c.code)}</td><td style="color:${LVCOL[c.level]||'var(--sub)'};font-weight:600">${esc(c.level)}</td><td>${esc(c.text)}</td></tr>`).join('')
-     :'<tr><td colspan="3" class="muted">无异常发现项</td></tr>')+
-    `<tr><th>总体</th><th colspan="2"><span class="status st-${esc(rr.overall_status)}">${esc(rr.overall_status)} ${esc(STLABEL[rr.overall_status]||'')}</span></th></tr>`;
-  const cap=rr.capacity_check||{},ver=rr.version_check||{};
-  $('figures').textContent=JSON.stringify({批准版本:ver.approved_version,最新版本:ver.latest_version,
-    已确认产能:cap.confirmed_capacity,可用库存:cap.usable_inventory,待批加班:cap.pending_overtime,
-    版本测算:cap.scenarios,冻结批次:rr.blocked_qty_by_batch},null,1);
-  const pend=rr.pending||[];
-  $('pending').innerHTML=(pend.length?pend.map(p=>
-    `<div class="draft"><span class="aud">${esc(p.id)} · ${esc(p.item)}</span><span class="pill">答复人：${esc(p.owner)}</span><div class="txt">${esc(p.detail)}</div></div>`).join('')
-    :'<span class="muted">本场景无待确认项</span>')+
-    ((rr.confirmed||[]).length?`<details><summary>已确认事项 ${rr.confirmed.length} 条</summary><ul style="font-size:13px;padding-left:18px;margin-top:6px">${rr.confirmed.map(c=>`<li>${esc(c)}</li>`).join('')}</ul></details>`:'');
-  $('drafts').innerHTML=(run.drafts||[]).length?run.drafts.map(d=>
-    `<div class="draft ${d.accepted?'':'rejected'}"><span class="aud">${esc(d.pending_id)} → ${esc(d.audience)}</span>
-     <span class="pill">${d.accepted?'红线校验通过':'未通过·已拦截'}</span>
-     <div class="txt">${esc(d.text)}</div></div>`).join('')
-    :'<span class="muted">无草稿（无待确认项或已转人工）</span>';
-  const sc=run.self_check;
-  $('selfCheck').innerHTML=sc?`模型自查（advisory，不替代确定性校验）：<b>${esc(sc.verdict)}</b>${(sc.issues||[]).length?' · '+sc.issues.map(esc).join('；'):''}`:'模型自查：未执行或不可用';
-  $('callTable').innerHTML='<tr><th>用途</th><th>调用ID</th><th>耗时</th><th>结果</th><th>开始时间</th></tr>'+
-    ((run.calls||[]).length?run.calls.map(c=>`<tr><td>${esc(c.purpose)}</td><td class="mono">${esc(c.call_id)}</td><td>${esc(c.duration_ms)} ms</td><td>${c.ok?'成功':'失败'}</td><td class="mono">${esc((c.started_at||'').replace('T',' ').slice(0,19))}</td></tr>`).join('')
-    :'<tr><td colspan="5" class="muted">本次未调用模型</td></tr>');
-  const reviewable=run.status==='待人工复核';
-  $('reviewCard').style.display=(reviewable||run.review)?'block':'none';
-  const rrow=$('reviewCard').querySelector('.row');
-  if(run.review){
-    rrow.innerHTML=`<span class="muted">已由 <b>${esc(run.review.reviewer)}</b> 于 ${esc(run.review.reviewed_at)} 复核：<b>${run.review.decision==='approve'?'确认通过':'驳回'}</b> ${esc(run.review.note||'')}</span>`;
-  }else if(reviewable){
-    rrow.innerHTML=`<input type="text" id="reviewer" placeholder="复核人姓名（必填）" style="width:180px">
-        <input type="text" id="reviewComment" placeholder="复核意见（可选）" style="flex:1;min-width:200px">
-        <button class="green" onclick="doReview('approve')">确认通过</button>
-        <button class="danger" onclick="doReview('reject')">驳回</button>`;
-  }
-  $('result').scrollIntoView({behavior:'smooth'});
-}
-async function doReview(decision){
-  if(!currentRun)return;
-  const reviewer=$('reviewer').value.trim();
-  if(!reviewer){toast('请填写复核人姓名');return;}
-  try{
-    const r=await api('/api/review',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({task_id:currentRun.task.task_id,reviewer,decision,note:$('reviewComment').value.trim()})});
-    renderRun(r);loadHistory();toast('复核已记录：'+r.status);
-  }catch(e){toast('复核失败：'+e.message,5000);}
-}
-init();
-</script>
+<script src="./engine.js"></script>
+<script src="./app.js"></script>
 </body>
 </html>

@@ -1,0 +1,1927 @@
+/* 订单变更协同系统 — 通用企业工作台前端逻辑 */
+(function (root) {
+  "use strict";
+
+  const ENGINE = root.OCEngine;
+
+  const STORE_KEYS = {
+    TABLES: "oc_clean_tables_v3",
+    META: "oc_clean_meta_v3",
+    RECORDS: "oc_clean_records_v3",
+    SETTINGS: "oc_clean_settings_v3",
+  };
+
+  const STATUS_TEXT = {
+    OK: "可正常执行",
+    ATTENTION: "待内部确认",
+    CONFLICT: "排产版本不一致",
+    HARD_STOP: "存在冻结批次",
+    MANUAL_REVIEW: "信息待补充",
+  };
+
+  const VER_STATUS_TEXT = {
+    proposed: "待内部会签",
+    countersigned: "已会签·待签发",
+    released: "已正式签发",
+  };
+
+  const QMS_STATUS_TEXT = {
+    released: "检验合格",
+    held: "质量冻结",
+    rework_pending_inspection: "返工待复检",
+  };
+
+  const TABLE_DEFS = {
+    erp: {
+      filename: "order_changes.csv",
+      legacyName: "erp_change_orders.csv",
+      title: "订单变更单",
+      hint: "记录各订单的版本、数量、要求交期与内部签发状态",
+      cols: [
+        { key: "order_id", label: "订单编号", req: true },
+        { key: "change_version", label: "版本号", req: true },
+        { key: "qty", label: "数量(件)", req: true, type: "int" },
+        { key: "due_date", label: "要求交期", req: true },
+        { key: "status", label: "状态", req: true, enum: ["proposed", "countersigned", "released"], enumLabels: VER_STATUS_TEXT },
+        { key: "released_by", label: "签发确认", req: false },
+      ],
+    },
+    mes: {
+      filename: "workshop_schedules.csv",
+      legacyName: "mes_schedule.csv",
+      title: "车间排产计划",
+      hint: "记录产线当前正在执行的订单版本与排产数量",
+      cols: [
+        { key: "schedule_id", label: "排产单号", req: true },
+        { key: "order_id", label: "订单编号", req: true },
+        { key: "line_id", label: "产线", req: true },
+        { key: "planned_version", label: "当前生产版本", req: true },
+        { key: "qty", label: "排产数量(件)", req: true, type: "int" },
+      ],
+    },
+    cap: {
+      filename: "line_capacity.csv",
+      legacyName: "capacity.csv",
+      title: "产线可用产能",
+      hint: "区分交期前已确认的常规产能与尚待审批的加班产能",
+      cols: [
+        { key: "line_id", label: "产线", req: true },
+        { key: "window_end", label: "核算截止日", req: false },
+        { key: "confirmed_capacity", label: "可用常规产能(件)", req: true, type: "int" },
+        { key: "pending_overtime", label: "待批加班产能(件)", req: true, type: "int" },
+      ],
+    },
+    wms: {
+      filename: "inventory_batches.csv",
+      legacyName: "wms_inventory.csv",
+      title: "在库物料批次",
+      hint: "记录订单关联的在库成品或半成品批次数量",
+      cols: [
+        { key: "order_id", label: "订单编号", req: true },
+        { key: "sku", label: "物料编码", req: false },
+        { key: "batch_id", label: "批次号", req: true },
+        { key: "available_qty", label: "在库数量(件)", req: true, type: "int" },
+        { key: "wms_hold_status", label: "库存状态", req: true, enum: ["released", "held"], enumLabels: { released: "正常", held: "冻结" } },
+      ],
+    },
+    qms: {
+      filename: "quality_records.csv",
+      legacyName: "qms_holds.csv",
+      title: "批次质检记录",
+      hint: "记录各库存批次的质检状态与质检确认人（放行批次需填写确认人）",
+      cols: [
+        { key: "batch_id", label: "批次号", req: true },
+        { key: "hold_status", label: "质检结论", req: true, enum: ["released", "held", "rework_pending_inspection"], enumLabels: QMS_STATUS_TEXT },
+        { key: "record_version", label: "记录序号", req: true, type: "int" },
+        { key: "signed_by", label: "质检确认", req: false },
+        { key: "effective_at", label: "更新时间", req: false },
+      ],
+    },
+  };
+
+  /* 中性通用的示例数据（仅在用户主动点击“载入示例数据”时加载，不含任何特定企业或虚构人名） */
+  const SAMPLE_PACKAGE = {
+    tables: {
+      erp: [
+        { order_id: "SO-2026-01", change_version: "V1", qty: 1000, due_date: "2026-12-25", status: "released", countersign_plan: "yes", countersign_sales: "yes", quality_approval: "no", released_by: "计划部/销售部", proposed_at: "2026-12-01T09:00:00", entered_at: "2026-12-01T09:15:00", released_at: "2026-12-01T11:00:00" },
+        { order_id: "SO-2026-01", change_version: "V2", qty: 1200, due_date: "2026-12-18", status: "proposed", countersign_plan: "no", countersign_sales: "no", quality_approval: "no", released_by: "", proposed_at: "2026-12-09T10:00:00", entered_at: "2026-12-09T10:20:00", released_at: "" },
+        { order_id: "SO-2026-02", change_version: "V1", qty: 500, due_date: "2026-12-20", status: "released", countersign_plan: "yes", countersign_sales: "yes", quality_approval: "yes", released_by: "计划部/销售部", proposed_at: "2026-12-02T10:00:00", entered_at: "2026-12-02T10:10:00", released_at: "2026-12-02T14:00:00" },
+        { order_id: "SO-2026-03", change_version: "V1", qty: 400, due_date: "2026-12-28", status: "released", countersign_plan: "yes", countersign_sales: "yes", quality_approval: "no", released_by: "计划部/销售部", proposed_at: "2026-12-03T09:00:00", entered_at: "2026-12-03T09:10:00", released_at: "2026-12-03T10:30:00" },
+        { order_id: "SO-2026-03", change_version: "V2", qty: 600, due_date: "2026-12-26", status: "released", countersign_plan: "yes", countersign_sales: "yes", quality_approval: "no", released_by: "计划部/销售部", proposed_at: "2026-12-06T14:00:00", entered_at: "2026-12-06T14:15:00", released_at: "2026-12-06T16:00:00" },
+      ],
+      mes: [
+        { schedule_id: "P-101", order_id: "SO-2026-01", planned_version: "V1", qty: 1000, line_id: "1号线", status: "released", updated_at: "2026-12-01T11:30:00" },
+        { schedule_id: "P-102", order_id: "SO-2026-02", planned_version: "V1", qty: 500, line_id: "2号线", status: "released", updated_at: "2026-12-02T15:00:00" },
+        { schedule_id: "P-103", order_id: "SO-2026-03", planned_version: "V2", qty: 600, line_id: "3号线", status: "released", updated_at: "2026-12-06T16:30:00" },
+      ],
+      cap: [
+        { line_id: "1号线", window_start: "2026-12-10", window_end: "2026-12-18", confirmed_capacity: 900, pending_overtime: 150 },
+        { line_id: "2号线", window_start: "2026-12-10", window_end: "2026-12-20", confirmed_capacity: 420, pending_overtime: 80 },
+        { line_id: "3号线", window_start: "2026-12-10", window_end: "2026-12-26", confirmed_capacity: 500, pending_overtime: 0 },
+      ],
+      wms: [
+        { order_id: "SO-2026-01", sku: "MAT-101", batch_id: "B-101", available_qty: 200, wms_hold_status: "released", recorded_at: "2026-12-10T08:30:00" },
+        { order_id: "SO-2026-02", sku: "MAT-204", batch_id: "B-102", available_qty: 200, wms_hold_status: "held", recorded_at: "2026-12-10T08:30:00" },
+        { order_id: "SO-2026-03", sku: "MAT-308", batch_id: "B-103", available_qty: 150, wms_hold_status: "released", recorded_at: "2026-12-10T08:30:00" },
+      ],
+      qms: [
+        { batch_id: "B-101", hold_status: "released", record_version: 1, effective_at: "2026-12-08T10:00:00", recorded_at: "2026-12-08T10:05:00", signed_by: "质检部" },
+        { batch_id: "B-102", hold_status: "held", record_version: 2, effective_at: "2026-12-09T14:00:00", recorded_at: "2026-12-09T14:05:00", signed_by: "" },
+        { batch_id: "B-103", hold_status: "released", record_version: 1, effective_at: "2026-12-07T15:00:00", recorded_at: "2026-12-07T15:05:00", signed_by: "质检部" },
+      ],
+    },
+    meta: {
+      "SO-2026-01": { customer: "设备制造客户 A", product: "伺服驱动组件", sku: "MAT-101" },
+      "SO-2026-02": { customer: "精密机械客户 B", product: "主轴法兰总成", sku: "MAT-204" },
+      "SO-2026-03": { customer: "自动化配套客户 C", product: "不锈钢阀体组件", sku: "MAT-308" },
+    },
+  };
+
+  function emptyTables() {
+    return { erp: [], mes: [], cap: [], wms: [], qms: [] };
+  }
+
+  const state = {
+    page: "orders",
+    subtab: "detail", // detail | drafts | qa | confirm
+    activeTable: "erp",
+    statusFilter: "ALL",
+    selectedOrder: null,
+    tables: emptyTables(),
+    importErrors: [],
+    orderMeta: {},
+    evaluations: new Map(),
+    editedDrafts: {}, // `${orderId}:${pendingId}` -> text
+    editedReplies: {}, // `${orderId}` -> text
+    llmSummaries: {}, // `${orderId}` -> text
+    qaHistory: {}, // `${orderId}` -> [{q, a, time, model, ms}]
+    callLogs: [], // [{started_at, purpose, model, duration_ms, ok}]
+    records: [],
+    settings: { orgName: "", defaultUser: "" },
+    backendHealth: { online: false, gateway: null, model: null },
+    clientApi: { url: "https://api.deepseek.com/chat/completions", model: "deepseek-chat", key: "" },
+    editingRowIdx: null,
+  };
+
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function fmtNum(n) {
+    if (n === null || n === undefined || Number.isNaN(n)) return "—";
+    return Number(n).toLocaleString("zh-CN");
+  }
+
+  function nowStr() {
+    const d = new Date();
+    const p = (x) => String(x).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+
+  function todayDateStr() {
+    return nowStr().slice(0, 10);
+  }
+
+  function toast(msg, ms = 3200) {
+    const el = document.getElementById("toast");
+    if (!el) return;
+    el.textContent = msg;
+    el.style.display = "block";
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.display = "none"; }, ms);
+  }
+
+  /* ---------------- 沟通内容业务风险温和提示校验 ---------------- */
+  function checkDraftRisk(text, hasPendingOrStop) {
+    const raw = (text || "").trim();
+    if (!raw) return "内容不能为空";
+    const negRe = /(不得|不能|无法|暂不|不作为|不要|未|尚未)[^。；，]{0,8}?(承诺|保证|放行|解冻|计入)/;
+    if (hasPendingOrStop && /(承诺|保证)(按期|交期|交付|按时)|一定按期|确保按期/.test(raw) && !negRe.test(raw)) {
+      return "当前订单仍有待确认事项，建议删去直接承诺交期的表述后再发送";
+    }
+    if (/(同意|批准|予以|解除)(放行|冻结)|准予放行|可以发货/.test(raw) && !negRe.test(raw)) {
+      return "批次放行需由质检人员在质检记录中确认，沟通草稿中请勿直接下达放行决定";
+    }
+    if (/加班[^。；]{0,10}(已获批|已计入可用|算入可用产能)/.test(raw) && !negRe.test(raw)) {
+      return "加班产能尚未完成审批，请勿在确认前直接表述为已获批可用产能";
+    }
+    return null;
+  }
+
+  /* ---------------- 本地存储 ---------------- */
+  function loadState() {
+    try {
+      const t = localStorage.getItem(STORE_KEYS.TABLES);
+      if (t) state.tables = JSON.parse(t);
+    } catch (_) { state.tables = emptyTables(); }
+    try {
+      const m = localStorage.getItem(STORE_KEYS.META);
+      if (m) state.orderMeta = JSON.parse(m);
+    } catch (_) { state.orderMeta = {}; }
+    try {
+      const r = localStorage.getItem(STORE_KEYS.RECORDS);
+      if (r) state.records = JSON.parse(r);
+    } catch (_) { state.records = []; }
+    try {
+      const s = localStorage.getItem(STORE_KEYS.SETTINGS);
+      if (s) state.settings = { ...state.settings, ...JSON.parse(s) };
+    } catch (_) {}
+  }
+
+  function saveTables() {
+    try {
+      localStorage.setItem(STORE_KEYS.TABLES, JSON.stringify(state.tables));
+      localStorage.setItem(STORE_KEYS.META, JSON.stringify(state.orderMeta));
+    } catch (_) {}
+  }
+
+  function saveRecords() {
+    try { localStorage.setItem(STORE_KEYS.RECORDS, JSON.stringify(state.records)); } catch (_) {}
+  }
+
+  /* ---------------- 后端健康检查 ---------------- */
+  async function checkBackendHealth() {
+    const tag = document.getElementById("llmStatusTag");
+    const desc = document.getElementById("llmStatusDesc");
+    try {
+      const resp = await fetch("./api/health");
+      if (!resp.ok) throw new Error("offline");
+      const data = await resp.json();
+      state.backendHealth = {
+        online: true,
+        gateway: data.gateway,
+        model: data.model,
+      };
+      if (data.gateway && data.gateway !== "fake") {
+        tag.className = "tag tag-OK";
+        tag.textContent = `在线智能服务已就绪 (${data.model})`;
+        desc.textContent = `当前已连接云端/本地大模型服务（${data.model}），可直接在订单页使用“智能生成解读与草稿”和“智能问答”。`;
+      } else if (data.gateway === "fake") {
+        tag.className = "tag tag-ATTENTION";
+        tag.textContent = "本地测试通道运行中";
+      } else {
+        tag.className = "tag tag-MANUAL_REVIEW";
+        tag.textContent = "未配置服务端模型密钥";
+      }
+    } catch (_) {
+      state.backendHealth = { online: false, gateway: null, model: null };
+      if (state.clientApi.key) {
+        tag.className = "tag tag-OK";
+        tag.textContent = `直连模式已启用 (${state.clientApi.model})`;
+      } else {
+        tag.className = "tag tag-MANUAL_REVIEW";
+        tag.textContent = "独立离线模式（可在下方配置接口密钥启用智能问答）";
+      }
+    }
+  }
+
+  /* ---------------- 订单发现与规则计算 ---------------- */
+  function getOrderIds() {
+    const ids = new Set();
+    for (const k of ["erp", "mes", "wms"]) {
+      for (const r of state.tables[k] || []) {
+        if (r && r.order_id) ids.add(String(r.order_id).trim());
+      }
+    }
+    return Array.from(ids).sort();
+  }
+
+  function normalizeTablesForEngine() {
+    const ts = nowStr().replace(" ", "T");
+    const today = ts.slice(0, 10);
+    const norm = { erp: [], mes: [], cap: [], wms: [], qms: [] };
+
+    norm.erp = (state.tables.erp || []).map((r) => {
+      if (!r) return null;
+      const st = r.status || "proposed";
+      return {
+        order_id: String(r.order_id || "").trim(),
+        change_version: String(r.change_version || "V1").trim(),
+        qty: Number(r.qty),
+        due_date: String(r.due_date || today).trim(),
+        status: st,
+        proposed_at: r.proposed_at || ts,
+        entered_at: r.entered_at || ts,
+        countersign_plan: r.countersign_plan || (st === "proposed" ? "no" : "yes"),
+        countersign_sales: r.countersign_sales || (st === "proposed" ? "no" : "yes"),
+        quality_approval: r.quality_approval || "no",
+        released_by: r.released_by || (st === "released" ? "已签发" : ""),
+        released_at: r.released_at || (st === "released" ? ts : ""),
+      };
+    });
+
+    norm.mes = (state.tables.mes || []).map((r) => !r ? null : ({
+      schedule_id: String(r.schedule_id || "P-01").trim(),
+      order_id: String(r.order_id || "").trim(),
+      planned_version: String(r.planned_version || "V1").trim(),
+      qty: Number(r.qty),
+      line_id: String(r.line_id || "1号线").trim(),
+      status: r.status || "released",
+      updated_at: r.updated_at || ts,
+    }));
+
+    norm.cap = (state.tables.cap || []).map((r) => !r ? null : ({
+      line_id: String(r.line_id || "1号线").trim(),
+      window_start: r.window_start || today,
+      window_end: r.window_end || today,
+      confirmed_capacity: Number(r.confirmed_capacity || 0),
+      pending_overtime: Number(r.pending_overtime || 0),
+    }));
+
+    norm.wms = (state.tables.wms || []).map((r) => !r ? null : ({
+      order_id: String(r.order_id || "").trim(),
+      sku: String(r.sku || "").trim(),
+      batch_id: String(r.batch_id || "").trim(),
+      available_qty: Number(r.available_qty || 0),
+      wms_hold_status: r.wms_hold_status || "released",
+      recorded_at: r.recorded_at || ts,
+    }));
+
+    norm.qms = (state.tables.qms || []).map((r) => !r ? null : ({
+      batch_id: String(r.batch_id || "").trim(),
+      hold_status: r.hold_status || "released",
+      record_version: Number(r.record_version || 1),
+      effective_at: r.effective_at || ts,
+      recorded_at: r.recorded_at || ts,
+      signed_by: String(r.signed_by ?? "").trim(),
+    }));
+
+    return { tables: norm, errors: [...state.importErrors] };
+  }
+
+  function buildCleanSummary(oid, rr) {
+    if (state.llmSummaries[oid]) return state.llmSummaries[oid];
+    if (rr.overall_status === "MANUAL_REVIEW") {
+      const reasons = [...(rr.input_errors || []), ...(rr.manual_review_reasons || [])]
+        .map((s) => s.replace(/ERP 快照|MES 快照|WMS 快照|产能快照/g, "数据表").replace(/，可用库存按 0 测算.*$/, ""));
+      return `当前订单缺少部分关联信息（${reasons.join("；") || "请检查排产、产能或批次质检记录"}），补充完整后即可得出准确核对结论。`;
+    }
+    const ver = rr.version_check || {};
+    const cap = rr.capacity_check || {};
+    const scs = cap.scenarios || [];
+    const lastSc = scs.length ? scs[scs.length - 1] : null;
+    const parts = [];
+
+    if (!ver.approved_version) {
+      parts.push(`最新变更版本 ${ver.latest_version} 尚处于“${VER_STATUS_TEXT[ver.latest_status] || "待确认"}”状态，暂无正式签发版本`);
+    } else if (ver.latest_version !== ver.approved_version) {
+      parts.push(`当前生效版本为 ${ver.approved_version}，新申请的 ${ver.latest_version} 版本仍待内部会签确认`);
+    } else {
+      parts.push(`已正式签发最新版本 ${ver.approved_version}`);
+    }
+
+    const verConflicts = (ver.findings || []).filter((f) => f.level === "CONFLICT");
+    if (verConflicts.length) {
+      parts.push("车间现行排产版本与已签发版本不一致，需尽快确认排产切换安排");
+    } else {
+      parts.push("车间现行排产与当前生效版本一致");
+    }
+
+    if (lastSc && cap.confirmed_capacity !== null) {
+      if (lastSc.gap > 0) {
+        parts.push(`按 ${lastSc.version}（${fmtNum(lastSc.qty)} 件）测算：可用常规产能 ${fmtNum(cap.confirmed_capacity)} 件 + 合格库存 ${fmtNum(cap.usable_inventory)} 件 = ${fmtNum(lastSc.supply)} 件，尚有 ${fmtNum(lastSc.gap)} 件缺口${cap.pending_overtime > 0 ? `（另有 ${fmtNum(cap.pending_overtime)} 件加班产能待审批）` : ""}`);
+      } else {
+        parts.push(`按 ${lastSc.version}（${fmtNum(lastSc.qty)} 件）测算产能与合格库存充足`);
+      }
+    }
+
+    if ((rr.quality_findings || []).some((f) => f.level === "HARD_STOP")) {
+      const blockedList = Object.entries(rr.blocked_qty_by_batch || {}).map(([b, q]) => `${b}（${q} 件）`).join("、");
+      parts.push(`关联批次 ${blockedList} 处于冻结或待复检状态，未计入可用库存`);
+    }
+
+    return parts.join("；") + "。";
+  }
+
+  function buildDefaultReply(oid, rr, meta) {
+    if (Object.prototype.hasOwnProperty.call(state.editedReplies, oid)) return state.editedReplies[oid];
+    const ver = rr.version_check || {};
+    const prod = meta.product ? `（${meta.product}）` : "";
+    if (rr.overall_status === "OK" && !(rr.pending || []).length) {
+      return `您好，订单 ${oid}${prod} 已按 ${ver.approved_version} 版本安排生产，当前产线排期与在库合格物料均已到位，正按计划正常推进。`;
+    }
+    return `您好，您提交的订单 ${oid}${prod} 变更需求我们已收到。目前现场正在按现行生效版本（${ver.approved_version || "待核定"}）保障生产，新变更涉及的产线排期与物料批次正在内部加紧核实，确认后将第一时间向您同步具体方案。`;
+  }
+
+  function buildDefaultDraftText(oid, p, rr) {
+    const key = `${oid}:${p.id}`;
+    if (Object.prototype.hasOwnProperty.call(state.editedDrafts, key)) return state.editedDrafts[key];
+    const cap = rr.capacity_check || {};
+    const scs = cap.scenarios || [];
+    const lastSc = scs.length ? scs[scs.length - 1] : null;
+
+    if (p.owner.includes("质量")) {
+      const batches = Object.keys(rr.blocked_qty_by_batch || {}).join("、") || "关联批次";
+      return `订单 ${oid} 关联的库存批次 ${batches} 当前未处于合格放行状态（暂未计入可用库存），请质检部门核实最新检验情况并反馈处理意见。`;
+    }
+    if (p.owner.includes("工厂经理") || p.owner.includes("人事")) {
+      return `订单 ${oid} 按变更需求测算存在产能缺口，产线申报有 ${cap.pending_overtime || 0} 件待审批加班产能，请确认是否安排加班及可执行班次。`;
+    }
+    if (p.owner.includes("向客户答复")) {
+      return `订单 ${oid} 按新版本（${lastSc ? lastSc.qty : ""} 件）核算存在 ${lastSc ? lastSc.gap : ""} 件供给缺口，请销售与客户沟通协调分批交货或调整数量方案，并将确认结果回填。`;
+    }
+    return `订单 ${oid} 涉及“${p.item}”，请${p.owner.replace(/（.*?）/g, "")}尽快会签确认执行方案。`;
+  }
+
+  function recompute() {
+    const snap = normalizeTablesForEngine();
+    const orderIds = getOrderIds();
+    state.evaluations.clear();
+
+    for (const oid of orderIds) {
+      const rr = ENGINE.evaluate(snap, oid);
+      const wmsRow = (state.tables.wms || []).find((w) => w && w.order_id === oid);
+      const mesRow = (state.tables.mes || []).find((m) => m && m.order_id === oid);
+      const m = state.orderMeta[oid] || {};
+      state.evaluations.set(oid, {
+        orderId: oid,
+        rr,
+        meta: {
+          customer: m.customer || "常规客户",
+          product: m.product || (wmsRow && wmsRow.sku ? wmsRow.sku : "常规产品"),
+          sku: m.sku || (wmsRow && wmsRow.sku) || "—",
+          line: mesRow ? mesRow.line_id : "未排产",
+        },
+      });
+    }
+
+    if (!orderIds.length) {
+      state.selectedOrder = null;
+    } else if (!state.selectedOrder || !state.evaluations.has(state.selectedOrder)) {
+      state.selectedOrder = orderIds[0];
+    }
+
+    document.getElementById("navOrderCount").textContent = String(orderIds.length);
+    document.getElementById("navRecordCount").textContent = String(state.records.length);
+    document.getElementById("brandTitleText").textContent = state.settings.orgName
+      ? `${state.settings.orgName}`
+      : "订单变更协同";
+    document.getElementById("btnPrintTop").style.display = state.selectedOrder ? "inline-flex" : "none";
+
+    renderOrdersPage();
+    renderLedgerPage();
+    renderRecords();
+  }
+
+  /* ---------------- 页面 1：订单核对主视图 ---------------- */
+  function getLatestRecord(oid) {
+    return state.records.find((r) => r.order_id === oid) || null;
+  }
+
+  function renderOrdersPage() {
+    const rootEl = document.getElementById("ordersPageContainer");
+    const allItems = Array.from(state.evaluations.values());
+
+    if (!allItems.length) {
+      rootEl.innerHTML = `
+        <div class="empty-workspace">
+          <div class="empty-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+          </div>
+          <h2 class="empty-title">开始核对订单变更</h2>
+          <p class="empty-desc">直接新建一笔订单变更，或导入业务部门导出的 CSV 表格，自动比对排产版本、产线可用产能与库存批次状态，并生成跨部门确认草稿。</p>
+          <div class="empty-actions">
+            <button class="btn btn-primary" onclick="App.openNewOrderModal()">+ 新建订单</button>
+            <button class="btn" onclick="App.go('ledger')">导入 CSV 表格</button>
+            <button class="btn" onclick="App.loadSampleData()">载入示例数据体验</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const counts = {
+      ALL: allItems.length,
+      HARD_STOP: allItems.filter((x) => x.rr.overall_status === "HARD_STOP").length,
+      CONFLICT: allItems.filter((x) => x.rr.overall_status === "CONFLICT").length,
+      ATTENTION: allItems.filter((x) => x.rr.overall_status === "ATTENTION").length,
+      OK: allItems.filter((x) => x.rr.overall_status === "OK").length,
+    };
+
+    const statsCards = [
+      { key: "ALL", label: "全部订单", num: counts.ALL, color: "var(--text-main)" },
+      { key: "ATTENTION", label: "待内部确认", num: counts.ATTENTION, color: "var(--warn-color)" },
+      { key: "CONFLICT", label: "排产版本不一致", num: counts.CONFLICT, color: "var(--err-color)" },
+      { key: "HARD_STOP", label: "存在冻结批次", num: counts.HARD_STOP, color: "var(--err-color)" },
+      { key: "OK", label: "可正常执行", num: counts.OK, color: "var(--ok-color)" },
+    ];
+
+    const searchInputVal = document.getElementById("orderSearchBox")?.value || "";
+    const q = searchInputVal.trim().toLowerCase();
+    const filtered = allItems.filter((item) => {
+      if (state.statusFilter !== "ALL" && item.rr.overall_status !== state.statusFilter) return false;
+      if (!q) return true;
+      return `${item.orderId} ${item.meta.customer} ${item.meta.product} ${item.meta.sku} ${item.meta.line}`.toLowerCase().includes(q);
+    });
+
+    const cur = state.evaluations.get(state.selectedOrder) || filtered[0] || allItems[0];
+    if (cur && cur.orderId !== state.selectedOrder) state.selectedOrder = cur.orderId;
+
+    rootEl.innerHTML = `
+      <div class="stats-row">
+        ${statsCards.map((s) => `
+          <div class="stat-box ${state.statusFilter === s.key ? "selected" : ""}" onclick="App.setFilter('${s.key}')">
+            <div class="stat-label">${esc(s.label)}</div>
+            <div class="stat-num num" style="color:${s.color}">${s.num}</div>
+          </div>
+        `).join("")}
+      </div>
+
+      <div class="split-board">
+        <div class="order-list-card">
+          <div class="list-toolbar">
+            <div class="list-toolbar-top">
+              <span>订单列表 (${filtered.length})</span>
+              <button class="btn btn-sm" onclick="App.clearAllData()" title="清空列表重新录入">清空</button>
+            </div>
+            <input type="text" class="input" id="orderSearchBox" value="${esc(searchInputVal)}" placeholder="搜索订单号 / 客户 / 产品…" oninput="App.onSearchOrders(this.value)">
+          </div>
+          <div class="order-items" id="orderItemsWrap">
+            ${renderOrderListItems(filtered)}
+          </div>
+        </div>
+
+        <div id="orderDetailPane">
+          ${cur ? renderOrderDetail(cur) : `<div class="card"><div class="card-body" style="color:var(--text-muted)">未找到匹配的订单</div></div>`}
+        </div>
+      </div>
+    `;
+
+    if (cur) renderPrintArea(cur);
+  }
+
+  function renderOrderListItems(filtered) {
+    if (!filtered.length) {
+      return `<div style="padding:24px 12px;text-align:center;color:var(--text-muted);font-size:13px">无匹配订单</div>`;
+    }
+    return filtered.map((item) => {
+      const st = item.rr.overall_status;
+      const ver = item.rr.version_check;
+      const rec = getLatestRecord(item.orderId);
+      const verInfo = ver ? `${ver.approved_version || "未签发"} → ${ver.latest_version || "—"}` : "待补充信息";
+      const recBadge = rec
+        ? `<span class="mini-tag ${rec.decision === "approve" ? "mt-done" : "mt-back"}">${rec.decision === "approve" ? "已确认" : "已退回"}</span>`
+        : `<span class="mini-tag mt-wait">待确认</span>`;
+      return `
+        <div class="order-item ${item.orderId === state.selectedOrder ? "active" : ""}" onclick="App.pickOrder('${esc(item.orderId)}')">
+          <div class="oi-head">
+            <span class="oi-id code-font">${esc(item.orderId)}</span>
+            <span class="tag tag-${esc(st)}">${esc(STATUS_TEXT[st] || st)}</span>
+          </div>
+          <div class="oi-sub">${esc(item.meta.customer)} · ${esc(item.meta.product)}</div>
+          <div class="oi-foot">
+            <span>版本 ${esc(verInfo)}</span>
+            ${recBadge}
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function onSearchOrders(val) {
+    const q = (val || "").trim().toLowerCase();
+    const filtered = Array.from(state.evaluations.values()).filter((item) => {
+      if (state.statusFilter !== "ALL" && item.rr.overall_status !== state.statusFilter) return false;
+      if (!q) return true;
+      return `${item.orderId} ${item.meta.customer} ${item.meta.product} ${item.meta.sku} ${item.meta.line}`.toLowerCase().includes(q);
+    });
+    const wrap = document.getElementById("orderItemsWrap");
+    if (wrap) wrap.innerHTML = renderOrderListItems(filtered);
+  }
+
+  function setFilter(key) {
+    state.statusFilter = state.statusFilter === key && key !== "ALL" ? "ALL" : key;
+    renderOrdersPage();
+  }
+
+  function pickOrder(oid) {
+    state.selectedOrder = oid;
+    renderOrdersPage();
+  }
+
+  function setSubtab(tab) {
+    state.subtab = tab;
+    renderOrdersPage();
+  }
+
+  /* ---------------- 订单详情面板渲染 ---------------- */
+  function renderOrderDetail(ev) {
+    const { orderId, rr, meta } = ev;
+    const st = rr.overall_status;
+    const ver = rr.version_check;
+    const cap = rr.capacity_check;
+    const scs = cap ? (cap.scenarios || []) : [];
+    const latestSc = scs.length ? scs[scs.length - 1] : null;
+    const pendingCount = (rr.pending || []).length;
+    const rec = getLatestRecord(orderId);
+
+    let topBanner = "";
+    if (st === "MANUAL_REVIEW") {
+      topBanner = `
+        <div class="notice-bar nb-info">
+          <span>该订单尚未录齐排产计划、产能或批次质检信息，请补充完整后再执行确认。</span>
+          <button class="btn btn-sm" onclick="App.go('ledger')">前往补充数据</button>
+        </div>`;
+    } else if (st === "HARD_STOP") {
+      topBanner = `
+        <div class="notice-bar nb-err">
+          <span>该订单关联的库存批次存在质量冻结或返工待复检情况，冻结数量已自动从可用库存中扣除，需质检部门确认。</span>
+        </div>`;
+    } else if (st === "CONFLICT") {
+      topBanner = `
+        <div class="notice-bar nb-err">
+          <span>车间当前生产的订单版本与已签发生效版本不一致，请计划与销售尽快确认排产调整方案。</span>
+        </div>`;
+    }
+
+    return `
+      <div class="card">
+        <div class="card-body">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <h2 style="font-size:18px;font-weight:700" class="code-font">${esc(orderId)}</h2>
+              <span class="tag tag-${esc(st)}">${esc(STATUS_TEXT[st] || st)}</span>
+              ${rec ? `<span class="mini-tag ${rec.decision === "approve" ? "mt-done" : "mt-back"}">${rec.decision === "approve" ? `已由 ${esc(rec.reviewer)} 确认` : `已由 ${esc(rec.reviewer)} 退回`}</span>` : ""}
+            </div>
+            <div style="display:flex;gap:8px">
+              <button class="btn btn-sm" onclick="App.deleteOrder('${esc(orderId)}')">删除订单</button>
+              <button class="btn btn-sm btn-primary" onclick="App.printSheet()">打印确认单</button>
+            </div>
+          </div>
+
+          <div class="detail-top-grid">
+            <div>
+              <div class="dt-label">客户名称</div>
+              <div class="dt-val">${esc(meta.customer)}</div>
+            </div>
+            <div>
+              <div class="dt-label">产品 / 物料</div>
+              <div class="dt-val">${esc(meta.product)}${meta.sku && meta.sku !== "—" && meta.sku !== meta.product ? ` (${esc(meta.sku)})` : ""}</div>
+            </div>
+            <div>
+              <div class="dt-label">生产产线</div>
+              <div class="dt-val">${esc(meta.line)}</div>
+            </div>
+            <div>
+              <div class="dt-label">最新需求量 / 要求交期</div>
+              <div class="dt-val">${latestSc ? `${fmtNum(latestSc.qty)} 件 · ${esc(latestSc.due_date)}` : (ver ? esc(ver.latest_version || "—") : "—")}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      ${topBanner}
+
+      <div class="tab-bar">
+        <button class="tab-link ${state.subtab === "detail" ? "active" : ""}" onclick="App.setSubtab('detail')">核对详情</button>
+        <button class="tab-link ${state.subtab === "drafts" ? "active" : ""}" onclick="App.setSubtab('drafts')">
+          <span>待办与沟通草稿</span>
+          ${pendingCount > 0 ? `<span class="mini-tag mt-back">${pendingCount}</span>` : ""}
+        </button>
+        <button class="tab-link ${state.subtab === "qa" ? "active" : ""}" onclick="App.setSubtab('qa')">智能问答</button>
+        <button class="tab-link ${state.subtab === "confirm" ? "active" : ""}" onclick="App.setSubtab('confirm')">人工确认</button>
+      </div>
+
+      ${state.subtab === "detail" ? renderTabDetail(ev) : ""}
+      ${state.subtab === "drafts" ? renderTabDrafts(ev) : ""}
+      ${state.subtab === "qa" ? renderTabQa(ev) : ""}
+      ${state.subtab === "confirm" ? renderTabConfirm(ev) : ""}
+    `;
+  }
+
+  function renderCallLogDrawer() {
+    if (!state.callLogs.length) return "";
+    return `
+      <details style="margin-top:12px;font-size:12px;color:var(--text-muted)">
+        <summary style="cursor:pointer;user-select:none">查看模型服务调用记录 (${state.callLogs.length})</summary>
+        <div class="table-scroll" style="margin-top:8px">
+          <table class="clean-table">
+            <thead><tr><th>请求时间</th><th>服务项</th><th>模型</th><th>耗时</th><th>状态</th></tr></thead>
+            <tbody>
+              ${state.callLogs.slice(0, 10).map((c) => `
+                <tr>
+                  <td class="code-font">${esc((c.started_at || "").replace("T", " ").slice(0, 19))}</td>
+                  <td>${esc(c.purpose || "智能服务")}</td>
+                  <td class="code-font">${esc(c.model || "—")}</td>
+                  <td class="num">${esc(c.duration_ms)} ms</td>
+                  <td>${c.ok ? '<span style="color:var(--ok-color)">成功</span>' : '<span style="color:var(--err-color)">失败</span>'}</td>
+                </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    `;
+  }
+
+  /* ---- 子页 1：核对详情 ---- */
+  function renderTabDetail(ev) {
+    const { orderId, rr } = ev;
+    const erpRows = (state.tables.erp || []).filter((r) => r && r.order_id === orderId);
+    const mesRows = (state.tables.mes || []).filter((r) => r && r.order_id === orderId);
+    const wmsRows = (state.tables.wms || []).filter((r) => r && r.order_id === orderId);
+    const qmsRows = (state.tables.qms || []).filter(Boolean);
+
+    const ver = rr.version_check;
+    const cap = rr.capacity_check;
+    const scs = cap ? (cap.scenarios || []) : [];
+    const focusSc = scs.length ? scs[scs.length - 1] : null;
+
+    let progressHtml = "";
+    if (cap && focusSc && cap.confirmed_capacity !== null && focusSc.qty > 0) {
+      const denom = Math.max(focusSc.qty, focusSc.supply || 0);
+      const pPlan = Math.min(100, (cap.confirmed_capacity / denom) * 100).toFixed(1);
+      const pStock = Math.min(100 - parseFloat(pPlan), ((cap.usable_inventory || 0) / denom) * 100).toFixed(1);
+      const pShort = focusSc.gap > 0 ? Math.max(0, 100 - parseFloat(pPlan) - parseFloat(pStock)).toFixed(1) : 0;
+      progressHtml = `
+        <div class="cap-progress-box">
+          <div style="display:flex;justify-content:space-between;font-size:13px;font-weight:600">
+            <span>版本 ${esc(focusSc.version)} 供需对比（需求 ${fmtNum(focusSc.qty)} 件 · 交期 ${esc(focusSc.due_date)}）</span>
+            <span style="color:${focusSc.gap > 0 ? "var(--err-color)" : "var(--ok-color)"}">${focusSc.gap > 0 ? `缺口 ${fmtNum(focusSc.gap)} 件` : "产能与库存充足"}</span>
+          </div>
+          <div class="cap-track">
+            <div class="cap-seg-plan" style="width:${pPlan}%"></div>
+            <div class="cap-seg-stock" style="width:${pStock}%"></div>
+            ${focusSc.gap > 0 ? `<div class="cap-seg-short" style="width:${pShort}%"></div>` : ""}
+          </div>
+          <div class="cap-legend">
+            <span><i class="dot-sq" style="background:#2563eb"></i>可用常规产能：<b>${fmtNum(cap.confirmed_capacity)}</b> 件</span>
+            <span><i class="dot-sq" style="background:#10b981"></i>合格在库数量：<b>${fmtNum(cap.usable_inventory)}</b> 件</span>
+            ${focusSc.gap > 0 ? `<span style="color:var(--err-color)"><i class="dot-sq" style="background:#ef4444"></i>供给缺口：<b>${fmtNum(focusSc.gap)}</b> 件</span>` : ""}
+            ${cap.pending_overtime > 0 ? `<span>待审批加班产能：<b>${fmtNum(cap.pending_overtime)}</b> 件（审批前未计入）</span>` : ""}
+          </div>
+        </div>
+      `;
+    }
+
+    return `
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">影响分析概要</span>
+          ${rr.overall_status !== "MANUAL_REVIEW" ? `
+            <button class="btn btn-sm btn-primary" id="btnSmartAnalyze" onclick="App.runSmartAnalysis()">
+              <span>智能生成解读与沟通草稿</span>
+            </button>` : ""}
+        </div>
+        <div class="card-body">
+          <div class="summary-panel">${esc(buildCleanSummary(orderId, rr))}</div>
+          ${renderCallLogDrawer()}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><span class="card-title">订单版本与车间排产比对</span></div>
+        <div class="card-body">
+          <div class="table-scroll">
+            <table class="clean-table">
+              <thead><tr><th>订单版本</th><th>订单数量</th><th>要求交期</th><th>当前状态</th><th>签发确认</th></tr></thead>
+              <tbody>
+                ${erpRows.length ? erpRows.map((r) => `
+                  <tr>
+                    <td class="code-font"><b>${esc(r.change_version)}</b> ${ver && ver.approved_version === r.change_version && r.status === "released" ? '<span class="mini-tag mt-done">当前生效</span>' : ""}</td>
+                    <td class="num"><b>${fmtNum(r.qty)}</b> 件</td>
+                    <td class="code-font">${esc(r.due_date)}</td>
+                    <td>${esc(VER_STATUS_TEXT[r.status] || r.status)}</td>
+                    <td>${esc(r.released_by || "—")}</td>
+                  </tr>`).join("") : `<tr><td colspan="5" style="color:var(--text-muted)">暂无订单变更记录</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="table-scroll" style="margin-top:12px">
+            <table class="clean-table">
+              <thead><tr><th>排产单号</th><th>生产产线</th><th>当前生产版本</th><th>排产数量</th><th>版本比对结果</th></tr></thead>
+              <tbody>
+                ${mesRows.length ? mesRows.map((s) => {
+                  const baseV = ver ? ENGINE.versionNo(ver.approved_version) : null;
+                  const planV = ENGINE.versionNo(s.planned_version);
+                  let tagHtml = `<span class="tag tag-MANUAL_REVIEW">待核实</span>`;
+                  if (ver) {
+                    if (!ver.approved_version) tagHtml = `<span class="tag tag-CONFLICT">订单尚无生效版本</span>`;
+                    else if (planV === baseV) tagHtml = `<span class="tag tag-OK">与生效版本一致</span>`;
+                    else if (planV < baseV) tagHtml = `<span class="tag tag-CONFLICT">仍在生产旧版本</span>`;
+                    else tagHtml = `<span class="tag tag-CONFLICT">新版本尚未签发</span>`;
+                  }
+                  return `<tr>
+                    <td class="code-font"><b>${esc(s.schedule_id)}</b></td>
+                    <td>${esc(s.line_id)}</td>
+                    <td class="code-font"><b>${esc(s.planned_version)}</b></td>
+                    <td class="num">${fmtNum(s.qty)} 件</td>
+                    <td>${tagHtml}</td>
+                  </tr>`;
+                }).join("") : `<tr><td colspan="5" style="color:var(--text-muted)">暂无车间排产记录</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><span class="card-title">产能与库存供需测算</span></div>
+        <div class="card-body">
+          ${progressHtml}
+          <div class="table-scroll">
+            <table class="clean-table">
+              <thead><tr><th>版本</th><th>状态</th><th>要求交期</th><th>需求数量</th><th>可用常规产能</th><th>合格库存</th><th>合计供给</th><th>缺口数量</th><th>待批加班</th></tr></thead>
+              <tbody>
+                ${scs.length ? scs.map((sc) => `
+                  <tr>
+                    <td class="code-font"><b>${esc(sc.version)}</b></td>
+                    <td>${esc(VER_STATUS_TEXT[sc.status] || sc.status)}</td>
+                    <td class="code-font">${esc(sc.due_date)}</td>
+                    <td class="num"><b>${fmtNum(sc.qty)}</b> 件</td>
+                    <td class="num">${fmtNum(cap.confirmed_capacity)} 件</td>
+                    <td class="num">${fmtNum(cap.usable_inventory)} 件</td>
+                    <td class="num">${sc.supply !== undefined ? fmtNum(sc.supply) + " 件" : "—"}</td>
+                    <td class="num" style="font-weight:700;color:${sc.gap > 0 ? "var(--err-color)" : "var(--ok-color)"}">${sc.gap !== null ? fmtNum(sc.gap) + " 件" : "待补充"}</td>
+                    <td class="num">${fmtNum(cap.pending_overtime || 0)} 件</td>
+                  </tr>`).join("") : `<tr><td colspan="9" style="color:var(--text-muted)">请先补充产线产能数据</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><span class="card-title">关联库存批次与质检状态</span></div>
+        <div class="card-body">
+          <div class="table-scroll">
+            <table class="clean-table">
+              <thead><tr><th>批次号</th><th>物料编码</th><th>在库数量</th><th>质检状态</th><th>质检确认</th><th>可计入供给数量</th></tr></thead>
+              <tbody>
+                ${wmsRows.length ? wmsRows.map((w) => {
+                  const qList = qmsRows.filter((q) => q.batch_id === w.batch_id).sort((a, b) => (a.record_version - b.record_version));
+                  const q = qList.length ? qList[qList.length - 1] : null;
+                  const blocked = Object.prototype.hasOwnProperty.call(rr.blocked_qty_by_batch || {}, w.batch_id);
+                  const usableQty = blocked ? 0 : w.available_qty;
+                  let qBadge = `<span class="tag tag-OK">检验合格</span>`;
+                  if (!q) qBadge = `<span class="tag tag-MANUAL_REVIEW">缺少质检记录</span>`;
+                  else if (q.hold_status === "held") qBadge = `<span class="tag tag-HARD_STOP">质量冻结</span>`;
+                  else if (q.hold_status === "rework_pending_inspection") qBadge = `<span class="tag tag-HARD_STOP">返工待复检</span>`;
+                  else if (!q.signed_by) qBadge = `<span class="tag tag-HARD_STOP">放行未填写确认人</span>`;
+
+                  return `<tr>
+                    <td class="code-font"><b>${esc(w.batch_id)}</b></td>
+                    <td class="code-font">${esc(w.sku || "—")}</td>
+                    <td class="num">${fmtNum(w.available_qty)} 件</td>
+                    <td>${qBadge}</td>
+                    <td>${q && q.signed_by ? esc(q.signed_by) : "—"}</td>
+                    <td class="num" style="font-weight:700;color:${blocked ? "var(--err-color)" : "var(--ok-color)"}">${fmtNum(usableQty)} 件</td>
+                  </tr>`;
+                }).join("") : `<tr><td colspan="6" style="color:var(--text-muted)">暂无关联库存批次记录</td></tr>`}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  /* ---- 子页 2：待办与沟通草稿 ---- */
+  function renderTabDrafts(ev) {
+    const { orderId, rr, meta } = ev;
+    const pendings = rr.pending || [];
+    const hasPendingOrStop = pendings.length > 0 || ["HARD_STOP", "CONFLICT", "MANUAL_REVIEW"].includes(rr.overall_status);
+    const replyText = buildDefaultReply(orderId, rr, meta);
+    const replyTip = checkDraftRisk(replyText, hasPendingOrStop);
+
+    return `
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">客户沟通参考回复</span>
+          <div style="display:flex;gap:8px">
+            ${rr.overall_status !== "MANUAL_REVIEW" ? `<button class="btn btn-sm" id="btnSmartDrafts" onclick="App.runSmartAnalysis()">智能重新拟稿</button>` : ""}
+            <button class="btn btn-sm btn-primary" onclick="App.copyCustomerReply()">复制回复内容</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <textarea class="textarea" rows="3" oninput="App.onReplyInput(this.value)">${esc(replyText)}</textarea>
+          <div id="replyRiskBox">${replyTip ? `<div class="soft-tip">${esc(replyTip)}</div>` : ""}</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">内部待确认事项 (${pendings.length})</span>
+          ${pendings.length ? `<button class="btn btn-sm btn-primary" onclick="App.copyAllDrafts()">一键复制全部待办</button>` : ""}
+        </div>
+        <div class="card-body">
+          ${pendings.length ? pendings.map((p) => {
+            const txt = buildDefaultDraftText(orderId, p, rr);
+            const tip = checkDraftRisk(txt, true);
+            return `
+              <div class="draft-item">
+                <div class="draft-item-head">
+                  <div>
+                    <b>${esc(p.item)}</b>
+                    <span style="color:var(--text-muted);font-size:12.5px;margin-left:8px">对接部门：${esc(p.owner)}</span>
+                  </div>
+                  <button class="btn btn-sm" onclick="App.copySingleDraft('${esc(p.id)}')">复制</button>
+                </div>
+                <textarea class="textarea" rows="2" oninput="App.onDraftInput('${esc(p.id)}', this.value)">${esc(txt)}</textarea>
+                <div id="draftRisk-${esc(p.id)}">${tip ? `<div class="soft-tip">${esc(tip)}</div>` : ""}</div>
+              </div>
+            `;
+          }).join("") : `<div style="color:var(--ok-color);font-size:13.5px">当前订单各项排产与物料均已对齐，无待确认阻塞项。</div>`}
+        </div>
+      </div>
+    `;
+  }
+
+  function onReplyInput(val) {
+    const ev = state.evaluations.get(state.selectedOrder);
+    if (!ev) return;
+    state.editedReplies[ev.orderId] = val;
+    const hasPending = (ev.rr.pending || []).length > 0 || ev.rr.overall_status !== "OK";
+    const tip = checkDraftRisk(val, hasPending);
+    const box = document.getElementById("replyRiskBox");
+    if (box) box.innerHTML = tip ? `<div class="soft-tip">${esc(tip)}</div>` : "";
+  }
+
+  function onDraftInput(pid, val) {
+    const ev = state.evaluations.get(state.selectedOrder);
+    if (!ev) return;
+    state.editedDrafts[`${ev.orderId}:${pid}`] = val;
+    const tip = checkDraftRisk(val, true);
+    const box = document.getElementById(`draftRisk-${pid}`);
+    if (box) box.innerHTML = tip ? `<div class="soft-tip">${esc(tip)}</div>` : "";
+  }
+
+  function copyToClipboard(text, msg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => toast(msg)).catch(() => fallbackCopy(text, msg));
+    } else {
+      fallbackCopy(text, msg);
+    }
+  }
+
+  function fallbackCopy(text, msg) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+    toast(msg);
+  }
+
+  function copyCustomerReply() {
+    const ev = state.evaluations.get(state.selectedOrder);
+    if (!ev) return;
+    const txt = buildDefaultReply(ev.orderId, ev.rr, ev.meta);
+    const hasPending = (ev.rr.pending || []).length > 0 || ev.rr.overall_status !== "OK";
+    const tip = checkDraftRisk(txt, hasPending);
+    if (tip) { toast(tip, 4200); return; }
+    copyToClipboard(txt, "已复制客户沟通回复");
+  }
+
+  function copySingleDraft(pid) {
+    const ev = state.evaluations.get(state.selectedOrder);
+    if (!ev) return;
+    const p = (ev.rr.pending || []).find((x) => x.id === pid);
+    if (!p) return;
+    const txt = buildDefaultDraftText(ev.orderId, p, ev.rr);
+    const tip = checkDraftRisk(txt, true);
+    if (tip) { toast(tip, 4200); return; }
+    copyToClipboard(`【${p.owner}】${txt}`, "已复制沟通草稿");
+  }
+
+  function copyAllDrafts() {
+    const ev = state.evaluations.get(state.selectedOrder);
+    if (!ev) return;
+    const pendings = ev.rr.pending || [];
+    for (const p of pendings) {
+      const tip = checkDraftRisk(buildDefaultDraftText(ev.orderId, p, ev.rr), true);
+      if (tip) { toast(tip, 4200); return; }
+    }
+    const text = pendings.map((p, i) => `${i + 1}. 【${p.owner}】${buildDefaultDraftText(ev.orderId, p, ev.rr)}`).join("\n");
+    copyToClipboard(`订单 ${ev.orderId} 待确认事项：\n${text}`, "已复制全部待办事项");
+  }
+
+  /* ---- 子页 3：智能问答（真实大模型调用 + 防幻觉 + 调用记录折叠面板） ---- */
+  function renderTabQa(ev) {
+    const list = state.qaHistory[ev.orderId] || [];
+    return `
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">订单业务问答助手</span>
+          <span style="font-size:12.5px;color:var(--text-muted)">基于当前订单与台账数据实时解答</span>
+        </div>
+        <div class="card-body">
+          <div class="quick-chips">
+            <button class="chip-btn" onclick="App.fillQuestion('当前订单如果按新版本交货，产能和库存还差多少件？加班能算进去吗？')">按新版本交货还差多少件？</button>
+            <button class="chip-btn" onclick="App.fillQuestion('这笔订单目前有哪些事项需要其他部门确认？')">有哪些事项待部门确认？</button>
+            <button class="chip-btn" onclick="App.fillQuestion('如果客户现在催问交期，应该怎么回复比较稳妥？')">客户催问交期怎么回复？</button>
+            <button class="chip-btn" onclick="App.fillQuestion('这笔订单的物流运费单价和承运快递公司是什么？')">查询未收录信息（运费/承运商）</button>
+          </div>
+
+          <div class="qa-history" id="qaHistoryBox">
+            ${list.length ? list.map((item) => `
+              <div class="qa-turn">
+                <div class="qa-q">问：${esc(item.q)}</div>
+                <div class="qa-a">${esc(item.a)}</div>
+                <div style="margin-top:6px;font-size:11.5px;color:var(--text-light)">${esc(item.time)} · ${esc(item.model || "智能助手")} · 耗时 ${esc(item.ms)} ms</div>
+              </div>
+            `).join("") : `<div style="padding:18px;text-align:center;color:var(--text-muted);font-size:13px;background:var(--bg-subtle);border-radius:var(--radius-md)">输入问题或点击上方快捷提问，助手将结合当前订单排产、产能与库存数据为您解答。</div>`}
+          </div>
+
+          <div style="display:flex;gap:8px">
+            <input type="text" class="input" id="qaInput" placeholder="输入关于当前订单版本、产能缺口、库存批次或客户沟通的问题…" onkeydown="if(event.key==='Enter')App.submitQuestion()">
+            <button class="btn btn-primary" id="btnAskQa" onclick="App.submitQuestion()">发送提问</button>
+          </div>
+          <div id="qaErrorTip" style="margin-top:8px"></div>
+          ${renderCallLogDrawer()}
+        </div>
+      </div>
+    `;
+  }
+
+  function fillQuestion(q) {
+    const inp = document.getElementById("qaInput");
+    if (inp) {
+      inp.value = q;
+      inp.focus();
+    }
+  }
+
+  async function callClientDirectLlm(systemPrompt, userPrompt, purpose) {
+    const t0 = performance.now();
+    const started = new Date().toISOString();
+    const resp = await fetch(state.clientApi.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + state.clientApi.key },
+      body: JSON.stringify({
+        model: state.clientApi.model,
+        messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }],
+        temperature: 0.2,
+      }),
+    });
+    if (!resp.ok) throw new Error(`接口返回状态 ${resp.status}`);
+    const data = await resp.json();
+    const text = (data.choices?.[0]?.message?.content || "").trim();
+    const ms = Math.round(performance.now() - t0);
+    const callRec = { started_at: started, purpose, model: state.clientApi.model, duration_ms: ms, ok: true };
+    state.callLogs.unshift(callRec);
+    return { text, call: callRec };
+  }
+
+  async function runSmartAnalysis() {
+    const ev = state.evaluations.get(state.selectedOrder);
+    if (!ev) return;
+    const btn1 = document.getElementById("btnSmartAnalyze");
+    const btn2 = document.getElementById("btnSmartDrafts");
+    [btn1, btn2].forEach((b) => { if (b) { b.disabled = true; b.innerHTML = '<span class="spinner"></span> 正在生成…'; } });
+
+    try {
+      const norm = normalizeTablesForEngine();
+      if (state.backendHealth.online) {
+        const resp = await fetch("./api/workspace/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order_id: ev.orderId, order_meta: ev.meta, tables: norm.tables, errors: norm.errors }),
+        });
+        const j = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(j.detail || `请求失败 (${resp.status})`);
+        if (j.summary) state.llmSummaries[ev.orderId] = j.summary;
+        if (j.customer_reply) state.editedReplies[ev.orderId] = j.customer_reply;
+        if (Array.isArray(j.drafts)) {
+          for (const d of j.drafts) {
+            if (d.pending_id && d.text) state.editedDrafts[`${ev.orderId}:${d.pending_id}`] = d.text;
+          }
+        }
+        if (Array.isArray(j.calls)) {
+          for (const c of j.calls) state.callLogs.unshift(c);
+        }
+        toast(j.llm_used ? `已通过 ${j.model} 生成最新解读与沟通草稿` : (j.gateway_warning || "已更新标准解读与草稿"));
+      } else if (state.clientApi.key) {
+        const sys = "你是企业订单协同专员。根据给定的订单核算JSON，输出简洁自然的 JSON：{\"summary\":\"...\",\"customer_reply\":\"...\",\"drafts\":[{\"pending_id\":\"P1\",\"text\":\"...\"}]}。严禁编造数字，有待确认项时不得承诺按期交货。";
+        const usr = `订单 ${ev.orderId} 核对结果：${JSON.stringify(ev.rr)}`;
+        const { text } = await callClientDirectLlm(sys, usr, "智能解读与沟通拟稿");
+        const sIdx = text.indexOf("{"), eIdx = text.lastIndexOf("}");
+        if (sIdx >= 0 && eIdx > sIdx) {
+          const parsed = JSON.parse(text.slice(sIdx, eIdx + 1));
+          if (parsed.summary) state.llmSummaries[ev.orderId] = parsed.summary;
+          if (parsed.customer_reply) state.editedReplies[ev.orderId] = parsed.customer_reply;
+          if (Array.isArray(parsed.drafts)) {
+            parsed.drafts.forEach((d) => { if (d.pending_id && d.text) state.editedDrafts[`${ev.orderId}:${d.pending_id}`] = d.text; });
+          }
+        }
+        toast("已生成智能解读与沟通草稿");
+      } else {
+        toast("当前为离线单页环境，请先在“系统设置”中填写模型接口密钥");
+      }
+    } catch (err) {
+      toast(`生成失败：${err.message}`, 4500);
+    } finally {
+      renderOrdersPage();
+    }
+  }
+
+  async function submitQuestion() {
+    const ev = state.evaluations.get(state.selectedOrder);
+    if (!ev) return;
+    const inp = document.getElementById("qaInput");
+    const errBox = document.getElementById("qaErrorTip");
+    const btn = document.getElementById("btnAskQa");
+    const raw = (inp?.value || "").trim();
+
+    if (!raw) {
+      if (errBox) errBox.innerHTML = `<div class="soft-tip">请输入需要咨询的问题</div>`;
+      return;
+    }
+    if (raw.length > 1000) {
+      if (errBox) errBox.innerHTML = `<div class="soft-tip">输入内容过长（最多 1000 字，当前 ${raw.length} 字），请精简后再提交</div>`;
+      return;
+    }
+    if (!/[\u4e00-\u9fffA-Za-z0-9]/.test(raw)) {
+      if (errBox) errBox.innerHTML = `<div class="soft-tip">未能识别有效文字，请输入与订单版本、排产产能或库存批次相关的具体问题</div>`;
+      return;
+    }
+    if (errBox) errBox.innerHTML = "";
+
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> 思考中…'; }
+
+    try {
+      const norm = normalizeTablesForEngine();
+      let answer = "", modelName = "", duration = 0;
+
+      if (state.backendHealth.online) {
+        const resp = await fetch("./api/workspace/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question: raw, order_id: ev.orderId, order_meta: ev.meta, tables: norm.tables, errors: norm.errors }),
+        });
+        const j = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(j.detail || `请求失败 (${resp.status})`);
+        answer = j.answer;
+        if (j.call) {
+          modelName = j.call.model;
+          duration = j.call.duration_ms;
+          state.callLogs.unshift(j.call);
+        }
+      } else if (state.clientApi.key) {
+        const sys = "你是企业订单变更核对助手。只根据给定订单与台账数据作答；若用户问及数据中不存在的内容（如运费、价格、天气或未录入订单），必须明确回答“当前录入的订单与台账数据中未包含该信息，无法给出结论”，严禁猜测编造。";
+        const usr = `当前订单：${ev.orderId}\n核对数据：${JSON.stringify(ev.rr)}\n用户提问：${raw}`;
+        const res = await callClientDirectLlm(sys, usr, "订单业务问答");
+        answer = res.text;
+        modelName = res.call.model;
+        duration = res.call.duration_ms;
+      } else {
+        throw new Error("未连接后端模型服务，请在“系统设置”中填写接口密钥");
+      }
+
+      if (!state.qaHistory[ev.orderId]) state.qaHistory[ev.orderId] = [];
+      state.qaHistory[ev.orderId].push({
+        q: raw,
+        a: answer,
+        time: nowStr(),
+        model: modelName,
+        ms: duration,
+      });
+      renderOrdersPage();
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = "发送提问"; }
+      const box = document.getElementById("qaErrorTip");
+      if (box) box.innerHTML = `<div class="soft-tip">${esc(err.message)}</div>`;
+    }
+  }
+
+  /* ---- 子页 4：人工确认 ---- */
+  function renderTabConfirm(ev) {
+    const { orderId, rr, meta } = ev;
+    const isIncomplete = rr.overall_status === "MANUAL_REVIEW";
+    const hasPending = (rr.pending || []).length > 0 || rr.overall_status !== "OK";
+    const risks = [];
+    const rTip = checkDraftRisk(buildDefaultReply(orderId, rr, meta), hasPending);
+    if (rTip) risks.push(`客户回复草稿：${rTip}`);
+    for (const p of rr.pending || []) {
+      const dTip = checkDraftRisk(buildDefaultDraftText(orderId, p, rr), true);
+      if (dTip) risks.push(`待办事项（${p.item}）：${dTip}`);
+    }
+
+    const rec = getLatestRecord(orderId);
+
+    return `
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">人工审核确认</span>
+          ${rec ? `<span class="mini-tag ${rec.decision === "approve" ? "mt-done" : "mt-back"}">最近状态：${rec.decision === "approve" ? "已确认通过" : "已退回修改"}（${esc(rec.confirmed_at)}）</span>` : ""}
+        </div>
+        <div class="card-body">
+          ${isIncomplete ? `<div class="notice-bar nb-info"><span>当前订单关联的排产或库存质检信息尚未录齐，请先补充数据后再确认通过。</span></div>` : ""}
+          ${risks.length ? `<div class="notice-bar nb-warn"><span>${risks.map(esc).join("；")}</span></div>` : ""}
+
+          <div class="form-2col" style="margin-bottom:14px">
+            <div class="field">
+              <label>确认人姓名 *</label>
+              <input type="text" class="input" id="cfmUser" value="${esc(state.settings.defaultUser || "")}" placeholder="请输入您的姓名">
+            </div>
+            <div class="field">
+              <label>所属部门 / 岗位</label>
+              <input type="text" class="input" id="cfmDept" placeholder="例如：生产计划部 / 销售部">
+            </div>
+            <div class="field" style="grid-column: 1 / -1">
+              <label>确认意见 / 备注说明</label>
+              <input type="text" class="input" id="cfmNote" placeholder="选填，例如：已与车间核实排产，按待办清单推进会签">
+            </div>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button class="btn btn-ok" ${isIncomplete || risks.length ? "disabled" : ""} onclick="App.submitConfirm('approve')">确认通过并归档</button>
+            <button class="btn btn-danger-outline" onclick="App.submitConfirm('reject')">退回修改</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  async function submitConfirm(decision) {
+    const ev = state.evaluations.get(state.selectedOrder);
+    if (!ev) return;
+    const reviewer = (document.getElementById("cfmUser")?.value || "").trim();
+    const dept = (document.getElementById("cfmDept")?.value || "").trim() || "业务部门";
+    const note = (document.getElementById("cfmNote")?.value || "").trim();
+
+    if (!reviewer) {
+      toast("请填写确认人姓名");
+      return;
+    }
+    if (decision === "approve" && ev.rr.overall_status === "MANUAL_REVIEW") {
+      toast("当前订单信息尚不完整，请补充后再确认通过");
+      return;
+    }
+
+    const payload = {
+      order_id: ev.orderId,
+      customer: ev.meta.customer,
+      product: ev.meta.product,
+      overall_status: ev.rr.overall_status,
+      reviewer,
+      dept,
+      decision,
+      note,
+      confirmed_at: nowStr(),
+    };
+
+    if (state.backendHealth.online) {
+      try {
+        await fetch("./api/workspace/confirm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+      } catch (_) {}
+    }
+
+    if (!state.settings.defaultUser) {
+      state.settings.defaultUser = reviewer;
+      try { localStorage.setItem(STORE_KEYS.SETTINGS, JSON.stringify(state.settings)); } catch (_) {}
+    }
+
+    state.records.unshift(payload);
+    saveRecords();
+    recompute();
+    toast(decision === "approve" ? `订单 ${ev.orderId} 已确认归档` : `订单 ${ev.orderId} 已标记退回修改`);
+  }
+
+  function deleteOrder(oid) {
+    for (const k of ["erp", "mes", "wms"]) {
+      state.tables[k] = (state.tables[k] || []).filter((r) => !r || r.order_id !== oid);
+    }
+    delete state.orderMeta[oid];
+    saveTables();
+    recompute();
+    toast(`已移除订单 ${oid}`);
+  }
+
+  /* ---------------- 页面 2：数据台账与 CSV 导入导出 ---------------- */
+  function renderLedgerPage() {
+    for (const k of Object.keys(TABLE_DEFS)) {
+      const cntEl = document.getElementById(`cnt-${k}`);
+      if (cntEl) cntEl.textContent = String((state.tables[k] || []).length);
+    }
+    document.querySelectorAll("#ledgerTabBar .tab-link").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tbl === state.activeTable);
+    });
+
+    const noticeBox = document.getElementById("importNoticeBox");
+    if (state.importErrors.length) {
+      noticeBox.innerHTML = `
+        <div class="notice-bar nb-err" style="margin-bottom:0">
+          <span>表格导入格式提示：${state.importErrors.map(esc).join("；")}</span>
+          <button class="btn btn-sm" onclick="App.clearImportErrors()">清除异常行</button>
+        </div>`;
+    } else {
+      noticeBox.innerHTML = "";
+    }
+
+    const def = TABLE_DEFS[state.activeTable];
+    document.getElementById("ledgerTableHint").textContent = `${def.title}：${def.hint}`;
+    const rows = state.tables[state.activeTable] || [];
+
+    document.getElementById("ledgerTableWrap").innerHTML = `
+      <table class="clean-table">
+        <thead>
+          <tr>
+            <th>序号</th>
+            ${def.cols.map((c) => `<th>${esc(c.label)}</th>`).join("")}
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.length ? rows.map((r, idx) => {
+            if (!r) {
+              return `<tr style="background:#fef2f2"><td>${idx + 1}</td><td colspan="${def.cols.length}" style="color:var(--err-color)">格式有误的记录行</td><td><button class="btn btn-sm btn-danger-outline" onclick="App.removeRow(${idx})">删除</button></td></tr>`;
+            }
+            return `<tr>
+              <td style="color:var(--text-muted)">${idx + 1}</td>
+              ${def.cols.map((c) => {
+                const v = r[c.key] ?? "";
+                const disp = c.enumLabels ? (c.enumLabels[v] || v) : v;
+                return `<td>${esc(disp)}</td>`;
+              }).join("")}
+              <td style="white-space:nowrap">
+                <button class="btn btn-sm" onclick="App.openRowModal(${idx})">编辑</button>
+                <button class="btn btn-sm btn-danger-outline" onclick="App.removeRow(${idx})">删除</button>
+              </td>
+            </tr>`;
+          }).join("") : `<tr><td colspan="${def.cols.length + 2}" style="text-align:center;padding:24px;color:var(--text-muted)">暂无数据，可点击右上角“+ 添加记录”或上方导入 CSV 表格</td></tr>`}
+        </tbody>
+      </table>
+    `;
+  }
+
+  function switchTable(key) {
+    state.activeTable = key;
+    renderLedgerPage();
+  }
+
+  function clearImportErrors() {
+    for (const k of Object.keys(state.tables)) {
+      state.tables[k] = (state.tables[k] || []).filter(Boolean);
+    }
+    state.importErrors = [];
+    saveTables();
+    recompute();
+    toast("已清理格式有误的记录行");
+  }
+
+  function removeRow(idx) {
+    state.tables[state.activeTable].splice(idx, 1);
+    saveTables();
+    recompute();
+  }
+
+  function openRowModal(idx) {
+    state.editingRowIdx = idx;
+    const def = TABLE_DEFS[state.activeTable];
+    const row = idx >= 0 ? (state.tables[state.activeTable][idx] || {}) : {};
+    document.getElementById("rowModalTitle").textContent = `${idx >= 0 ? "编辑" : "添加"} — ${def.title}`;
+    document.getElementById("rowModalBody").innerHTML = `
+      <div class="form-2col">
+        ${def.cols.map((c) => {
+          const val = row[c.key] ?? "";
+          if (c.enum) {
+            return `<div class="field">
+              <label>${esc(c.label)}${c.req ? " *" : ""}</label>
+              <select class="select" id="rm_${c.key}">
+                ${c.enum.map((opt) => `<option value="${esc(opt)}" ${val === opt ? "selected" : ""}>${esc((c.enumLabels && c.enumLabels[opt]) || opt)}</option>`).join("")}
+              </select>
+            </div>`;
+          }
+          return `<div class="field">
+            <label>${esc(c.label)}${c.req ? " *" : ""}</label>
+            <input type="${c.type === "int" ? "number" : "text"}" class="input" id="rm_${c.key}" value="${esc(val)}">
+          </div>`;
+        }).join("")}
+      </div>
+    `;
+    document.getElementById("rowModal").classList.add("open");
+  }
+
+  function closeRowModal() {
+    document.getElementById("rowModal").classList.remove("open");
+    state.editingRowIdx = null;
+  }
+
+  function saveRowModal() {
+    const def = TABLE_DEFS[state.activeTable];
+    const obj = state.editingRowIdx >= 0 ? { ...(state.tables[state.activeTable][state.editingRowIdx] || {}) } : {};
+
+    for (const c of def.cols) {
+      const raw = (document.getElementById(`rm_${c.key}`)?.value || "").trim();
+      if (c.req && raw === "") {
+        toast(`请填写“${c.label}”`);
+        return;
+      }
+      if (c.type === "int") {
+        if (!/^\d+$/.test(raw)) {
+          toast(`“${c.label}”需填写非负整数`);
+          return;
+        }
+        obj[c.key] = parseInt(raw, 10);
+      } else {
+        obj[c.key] = raw;
+      }
+    }
+
+    if (state.editingRowIdx >= 0) state.tables[state.activeTable][state.editingRowIdx] = obj;
+    else state.tables[state.activeTable].push(obj);
+
+    closeRowModal();
+    saveTables();
+    recompute();
+    toast("数据已保存");
+  }
+
+  /* CSV 解析与编码识别 */
+  function parseCsv(text) {
+    const clean = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const rows = [];
+    let row = [], cur = "", q = false;
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
+      if (q) {
+        if (ch === '"' && clean[i + 1] === '"') { cur += '"'; i++; }
+        else if (ch === '"') q = false;
+        else cur += ch;
+      } else {
+        if (ch === '"') q = true;
+        else if (ch === ",") { row.push(cur.trim()); cur = ""; }
+        else if (ch === "\n") {
+          row.push(cur.trim());
+          if (row.some((x) => x !== "")) rows.push(row);
+          row = []; cur = "";
+        } else cur += ch;
+      }
+    }
+    row.push(cur.trim());
+    if (row.some((x) => x !== "")) rows.push(row);
+    return rows;
+  }
+
+  async function readFileSmart(file) {
+    const buf = await file.arrayBuffer();
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(buf);
+    } catch (_) {
+      try { return new TextDecoder("gb18030").decode(buf); }
+      catch (e) { return new TextDecoder().decode(buf); }
+    }
+  }
+
+  function matchTableByHeaders(filename, headers) {
+    const h = new Set(headers.map((x) => x.toLowerCase()));
+    if (h.has("change_version") || h.has("版本号")) return "erp";
+    if (h.has("schedule_id") || h.has("planned_version") || h.has("排产单号")) return "mes";
+    if (h.has("confirmed_capacity") || h.has("可用常规产能(件)")) return "cap";
+    if (h.has("available_qty") || h.has("在库数量(件)")) return "wms";
+    if (h.has("record_version") || h.has("质检结论")) return "qms";
+    const fn = filename.toLowerCase();
+    for (const k of ["erp", "mes", "cap", "wms", "qms"]) if (fn.includes(k)) return k;
+    if (fn.includes("order")) return "erp";
+    if (fn.includes("schedule")) return "mes";
+    if (fn.includes("inventory")) return "wms";
+    if (fn.includes("quality")) return "qms";
+    return null;
+  }
+
+  async function handleFiles(files) {
+    if (!files || !files.length) return;
+    const errs = [];
+    const loadedNames = [];
+
+    for (const f of Array.from(files)) {
+      const txt = await readFileSmart(f);
+      const mat = parseCsv(txt);
+      if (!mat.length) { errs.push(`${f.name} 内容为空`); continue; }
+
+      const rawHeaders = mat[0];
+      const tkey = matchTableByHeaders(f.name, rawHeaders);
+      if (!tkey) { errs.push(`${f.name} 表头未能匹配，请对照模板列名`); continue; }
+
+      const def = TABLE_DEFS[tkey];
+      // 支持英文标准列名与中文列名双重映射
+      const labelToKey = {};
+      def.cols.forEach((c) => { labelToKey[c.key] = c.key; labelToKey[c.label] = c.key; });
+      const mappedHeaders = rawHeaders.map((h) => labelToKey[h] || h);
+
+      const missing = def.cols.filter((c) => c.req && !mappedHeaders.includes(c.key)).map((c) => c.label);
+      if (missing.length) {
+        errs.push(`${f.name} 缺少必填列：${missing.join("、")}`);
+        continue;
+      }
+
+      const outRows = [];
+      for (let i = 1; i < mat.length; i++) {
+        const line = mat[i];
+        const obj = {};
+        let bad = false;
+        mappedHeaders.forEach((k, idx) => { obj[k] = line[idx] ?? ""; });
+
+        for (const c of def.cols) {
+          let v = String(obj[c.key] ?? "").trim();
+          if (c.enumLabels) {
+            for (const [ek, elab] of Object.entries(c.enumLabels)) {
+              if (v === elab) v = ek;
+            }
+          }
+          if (c.req && v === "") {
+            errs.push(`${def.title} 第 ${i} 行缺少“${c.label}”`);
+            bad = true;
+          } else if (c.type === "int") {
+            if (!/^\d+$/.test(v)) {
+              errs.push(`${def.title} 第 ${i} 行“${c.label}”不是有效整数（${v}）`);
+              bad = true;
+            } else {
+              obj[c.key] = parseInt(v, 10);
+            }
+          } else if (c.enum && v && !c.enum.includes(v)) {
+            errs.push(`${def.title} 第 ${i} 行“${c.label}”取值无法识别（${v}）`);
+            bad = true;
+          } else {
+            obj[c.key] = v;
+          }
+        }
+        outRows.push(bad ? null : obj);
+      }
+
+      state.tables[tkey] = outRows;
+      loadedNames.push(def.title);
+    }
+
+    state.importErrors = errs;
+    saveTables();
+    recompute();
+    const inp = document.getElementById("csvInput");
+    if (inp) inp.value = "";
+    toast(errs.length ? `已导入，发现 ${errs.length} 处格式问题请核查` : `成功导入：${loadedNames.join("、")}`);
+  }
+
+  function downloadFile(name, text, mime = "text/csv;charset=utf-8") {
+    const bom = mime.startsWith("text/csv") ? "\uFEFF" : "";
+    const blob = new Blob([bom + text], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function buildCsvString(def, rows) {
+    const head = def.cols.map((c) => c.key).join(",");
+    const lines = rows.filter(Boolean).map((r) =>
+      def.cols.map((c) => {
+        const s = String(r[c.key] ?? "");
+        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      }).join(",")
+    );
+    return [head, ...lines].join("\r\n");
+  }
+
+  function downloadTemplates() {
+    let d = 0;
+    for (const [k, def] of Object.entries(TABLE_DEFS)) {
+      setTimeout(() => downloadFile(def.filename, buildCsvString(def, (SAMPLE_PACKAGE.tables[k] || []).slice(0, 1))), d);
+      d += 160;
+    }
+    toast("已下载 CSV 导入模板（可直接用 Excel 编辑后导入）");
+  }
+
+  function exportAllCsv() {
+    let d = 0;
+    for (const [k, def] of Object.entries(TABLE_DEFS)) {
+      setTimeout(() => downloadFile(def.filename, buildCsvString(def, state.tables[k] || [])), d);
+      d += 160;
+    }
+    toast("已导出当前台账 CSV 文件");
+  }
+
+  function loadSampleData() {
+    state.tables = JSON.parse(JSON.stringify(SAMPLE_PACKAGE.tables));
+    state.orderMeta = JSON.parse(JSON.stringify(SAMPLE_PACKAGE.meta));
+    state.importErrors = [];
+    state.selectedOrder = "SO-2026-01";
+    saveTables();
+    recompute();
+    go("orders");
+    toast("已载入 3 笔示例订单数据");
+  }
+
+  function clearAllData() {
+    state.tables = emptyTables();
+    state.orderMeta = {};
+    state.importErrors = [];
+    state.selectedOrder = null;
+    state.editedDrafts = {};
+    state.editedReplies = {};
+    state.llmSummaries = {};
+    saveTables();
+    recompute();
+    toast("已清空全部订单与台账数据");
+  }
+
+  /* ---------------- 新建订单弹窗 ---------------- */
+  function openNewOrderModal() {
+    const dueEl = document.getElementById("fmDueDate");
+    if (dueEl && !dueEl.value) {
+      const nextWeek = new Date(Date.now() + 7 * 86400000);
+      dueEl.value = nextWeek.toISOString().slice(0, 10);
+    }
+    const idEl = document.getElementById("fmOrderId");
+    if (idEl && !idEl.value) {
+      idEl.value = `SO-${todayDateStr().replace(/-/g, "")}-${String(getOrderIds().length + 1).padStart(2, "0")}`;
+    }
+    document.getElementById("newOrderModal").classList.add("open");
+  }
+
+  function closeNewOrderModal() {
+    document.getElementById("newOrderModal").classList.remove("open");
+  }
+
+  function submitNewOrder() {
+    const oid = document.getElementById("fmOrderId").value.trim();
+    const customer = document.getElementById("fmCustomer").value.trim();
+    const product = document.getElementById("fmProduct").value.trim();
+    const sku = document.getElementById("fmSku").value.trim();
+    const oldVer = document.getElementById("fmOldVer").value.trim();
+    const oldQtyRaw = document.getElementById("fmOldQty").value.trim();
+    const newVer = document.getElementById("fmNewVer").value.trim();
+    const newQtyRaw = document.getElementById("fmNewQty").value.trim();
+    const newStatus = document.getElementById("fmNewStatus").value;
+    const dueDate = document.getElementById("fmDueDate").value;
+    const schedId = document.getElementById("fmSchedId").value.trim();
+    const lineId = document.getElementById("fmLineId").value.trim();
+    const planVer = document.getElementById("fmPlanVer").value.trim();
+    const capVal = parseInt(document.getElementById("fmCap").value, 10);
+    const otVal = parseInt(document.getElementById("fmOvertime").value, 10);
+    const batchId = document.getElementById("fmBatchId").value.trim();
+    const stockVal = parseInt(document.getElementById("fmStockQty").value, 10);
+    const qmsStatus = document.getElementById("fmQmsStatus").value;
+    const qmsSigner = document.getElementById("fmQmsSigner").value.trim();
+
+    if (!oid) { toast("请填写订单编号"); return; }
+    if (oid.length > 64) { toast("订单编号过长（不超过 64 个字符）"); return; }
+    if (!newVer || !/^\d+$/.test(newQtyRaw) || parseInt(newQtyRaw, 10) <= 0) {
+      toast("请填写有效的新变更版本号与大于 0 的整数申请数量");
+      return;
+    }
+    if (!dueDate) { toast("请选择要求交货日期"); return; }
+
+    const oldQty = /^\d+$/.test(oldQtyRaw) ? parseInt(oldQtyRaw, 10) : 0;
+    const newQty = parseInt(newQtyRaw, 10);
+    const ts = nowStr().replace(" ", "T");
+
+    state.tables.erp = (state.tables.erp || []).filter((r) => !r || r.order_id !== oid);
+    state.tables.mes = (state.tables.mes || []).filter((r) => !r || r.order_id !== oid);
+    state.tables.wms = (state.tables.wms || []).filter((r) => !r || r.order_id !== oid);
+
+    if (oldQty > 0 && oldVer && oldVer !== newVer) {
+      state.tables.erp.push({
+        order_id: oid, change_version: oldVer, qty: oldQty, due_date: dueDate,
+        status: "released", released_by: "已签发", proposed_at: ts, entered_at: ts, released_at: ts,
+      });
+    }
+    state.tables.erp.push({
+      order_id: oid, change_version: newVer, qty: newQty, due_date: dueDate,
+      status: newStatus, released_by: newStatus === "released" ? "已签发" : "",
+      proposed_at: ts, entered_at: ts, released_at: newStatus === "released" ? ts : "",
+    });
+
+    if (schedId && lineId && planVer) {
+      const sQty = (planVer === oldVer && oldQty > 0) ? oldQty : newQty;
+      state.tables.mes.push({
+        schedule_id: schedId, order_id: oid, line_id: lineId, planned_version: planVer, qty: sQty, updated_at: ts,
+      });
+      if (!Number.isNaN(capVal) && capVal >= 0) {
+        state.tables.cap = (state.tables.cap || []).filter((c) => !c || c.line_id !== lineId);
+        state.tables.cap.push({
+          line_id: lineId, window_start: todayDateStr(), window_end: dueDate,
+          confirmed_capacity: capVal, pending_overtime: (!Number.isNaN(otVal) && otVal >= 0) ? otVal : 0,
+        });
+      }
+    }
+
+    if (batchId && !Number.isNaN(stockVal) && stockVal > 0) {
+      state.tables.wms.push({
+        order_id: oid, sku: sku || "默认物料", batch_id: batchId,
+        available_qty: stockVal, wms_hold_status: qmsStatus === "held" ? "held" : "released", recorded_at: ts,
+      });
+      state.tables.qms = (state.tables.qms || []).filter((q) => !q || q.batch_id !== batchId);
+      state.tables.qms.push({
+        batch_id: batchId, hold_status: qmsStatus, record_version: 1,
+        signed_by: qmsStatus === "released" ? (qmsSigner || "质检已确认") : "", effective_at: ts, recorded_at: ts,
+      });
+    }
+
+    state.orderMeta[oid] = {
+      customer: customer || "常规客户",
+      product: product || sku || "订单产品",
+      sku: sku || "—",
+    };
+
+    state.selectedOrder = oid;
+    state.statusFilter = "ALL";
+    state.subtab = "detail";
+    document.getElementById("fmOrderId").value = "";
+    closeNewOrderModal();
+    saveTables();
+    recompute();
+    go("orders");
+    toast(`订单 ${oid} 已保存并完成核对`);
+  }
+
+  /* ---------------- 页面 3：确认记录 ---------------- */
+  function renderRecords() {
+    const q = (document.getElementById("recordSearch")?.value || "").trim().toLowerCase();
+    const list = state.records.filter((r) => {
+      if (!q) return true;
+      return `${r.order_id} ${r.reviewer} ${r.dept} ${r.customer}`.toLowerCase().includes(q);
+    });
+    const wrap = document.getElementById("recordsTableWrap");
+    if (!list.length) {
+      wrap.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-muted)">暂无确认记录</div>`;
+      return;
+    }
+    wrap.innerHTML = `
+      <table class="clean-table">
+        <thead><tr><th>确认时间</th><th>订单编号</th><th>客户 / 产品</th><th>核对状态</th><th>处理结果</th><th>确认人 / 部门</th><th>备注</th></tr></thead>
+        <tbody>
+          ${list.map((r) => `
+            <tr>
+              <td class="code-font">${esc(r.confirmed_at)}</td>
+              <td class="code-font"><b>${esc(r.order_id)}</b></td>
+              <td>${esc(r.customer || "")} · ${esc(r.product || "")}</td>
+              <td><span class="tag tag-${esc(r.overall_status)}">${esc(STATUS_TEXT[r.overall_status] || r.overall_status)}</span></td>
+              <td><span class="mini-tag ${r.decision === "approve" ? "mt-done" : "mt-back"}">${r.decision === "approve" ? "确认通过" : "退回修改"}</span></td>
+              <td><b>${esc(r.reviewer)}</b>（${esc(r.dept)}）</td>
+              <td>${esc(r.note || "—")}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>
+    `;
+  }
+
+  function exportRecordsCsv() {
+    if (!state.records.length) { toast("暂无记录可导出"); return; }
+    const cols = ["confirmed_at", "order_id", "customer", "product", "decision", "reviewer", "dept", "note"];
+    const header = "确认时间,订单编号,客户,产品,结果,确认人,部门,备注";
+    const lines = state.records.map((r) => cols.map((k) => `"${String(r[k] ?? "").replace(/"/g, '""')}"`).join(","));
+    downloadFile(`订单变更确认记录-${todayDateStr()}.csv`, [header, ...lines].join("\r\n"));
+  }
+
+  /* ---------------- 页面 4：系统设置 ---------------- */
+  function saveBasicSettings() {
+    state.settings.orgName = document.getElementById("setOrgName").value.trim();
+    state.settings.defaultUser = document.getElementById("setDefaultUser").value.trim();
+    try { localStorage.setItem(STORE_KEYS.SETTINGS, JSON.stringify(state.settings)); } catch (_) {}
+    recompute();
+    toast("设置已保存");
+  }
+
+  function saveClientApiConfig() {
+    state.clientApi = {
+      url: document.getElementById("setApiUrl").value.trim() || "https://api.deepseek.com/chat/completions",
+      model: document.getElementById("setApiModel").value.trim() || "deepseek-chat",
+      key: document.getElementById("setApiKey").value.trim(),
+    };
+    checkBackendHealth();
+    toast(state.clientApi.key ? "自定义模型接口已启用" : "未填写密钥");
+  }
+
+  function clearClientApiConfig() {
+    state.clientApi.key = "";
+    document.getElementById("setApiKey").value = "";
+    checkBackendHealth();
+    toast("已切回默认服务端配置");
+  }
+
+  /* ---------------- 打印确认单 ---------------- */
+  function renderPrintArea(ev) {
+    const el = document.getElementById("printArea");
+    if (!el || !ev) return;
+    const { orderId, rr, meta } = ev;
+    const ver = rr.version_check || {};
+    const cap = rr.capacity_check || {};
+    const rec = getLatestRecord(orderId);
+    const titlePrefix = state.settings.orgName ? `${state.settings.orgName} · ` : "";
+
+    el.innerHTML = `
+      <div class="ps-title">${esc(titlePrefix)}订单变更核对与协同确认单</div>
+      <div class="ps-meta">订单编号：${esc(orderId)} ｜ 打印时间：${esc(nowStr())}</div>
+
+      <div class="ps-block">
+        <h3>一、订单基本信息</h3>
+        <table class="ps-table">
+          <tbody>
+            <tr><th style="width:16%">订单编号</th><td style="width:34%">${esc(orderId)}</td><th style="width:16%">核对状态</th><td style="width:34%"><b>${esc(STATUS_TEXT[rr.overall_status] || rr.overall_status)}</b></td></tr>
+            <tr><th>客户名称</th><td>${esc(meta.customer)}</td><th>产品 / 物料</th><td>${esc(meta.product)} (${esc(meta.sku)})</td></tr>
+            <tr><th>生产产线</th><td>${esc(meta.line)}</td><th>版本状态</th><td>生效版本：${esc(ver.approved_version || "无")} ／ 最新版本：${esc(ver.latest_version || "—")}</td></tr>
+            <tr><th>常规可用产能</th><td>${fmtNum(cap.confirmed_capacity)} 件</td><th>合格可用库存</th><td>${fmtNum(cap.usable_inventory)} 件（待批加班：${fmtNum(cap.pending_overtime || 0)} 件）</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="ps-block">
+        <h3>二、核对分析概要</h3>
+        <div style="border:1px solid #374151;padding:8px 10px">${esc(buildCleanSummary(orderId, rr))}</div>
+      </div>
+
+      <div class="ps-block">
+        <h3>三、待协同确认事项</h3>
+        <table class="ps-table">
+          <thead><tr><th style="width:28%">事项</th><th style="width:24%">负责部门</th><th>沟通说明</th></tr></thead>
+          <tbody>
+            ${(rr.pending || []).length ? rr.pending.map((p) => `
+              <tr><td>${esc(p.item)}</td><td>${esc(p.owner)}</td><td>${esc(buildDefaultDraftText(orderId, p, rr))}</td></tr>
+            `).join("") : `<tr><td colspan="3">各项数据已对齐，无待确认阻塞项。</td></tr>`}
+          </tbody>
+        </table>
+      </div>
+
+      ${rec ? `<div style="margin-top:8px;font-size:11.5px">系统确认记录：${esc(rec.reviewer)}（${esc(rec.dept)}）于 ${esc(rec.confirmed_at)} ${rec.decision === "approve" ? "确认通过" : "退回修改"}。备注：${esc(rec.note || "无")}</div>` : ""}
+
+      <div class="ps-signs">
+        <div class="ps-sign-cell"><div><b>生产计划确认</b></div><div>签字：_____________ 日期：_______</div></div>
+        <div class="ps-sign-cell"><div><b>销售业务确认</b></div><div>签字：_____________ 日期：_______</div></div>
+        <div class="ps-sign-cell"><div><b>质量管理确认</b></div><div>签字：_____________ 日期：_______</div></div>
+      </div>
+    `;
+  }
+
+  function printSheet() {
+    const ev = state.evaluations.get(state.selectedOrder);
+    if (!ev) { toast("请先选择或新建一笔订单"); return; }
+    renderPrintArea(ev);
+    window.print();
+  }
+
+  /* ---------------- 导航与初始化 ---------------- */
+  function go(page) {
+    state.page = page;
+    const titles = { orders: "订单核对", ledger: "数据台账", records: "确认记录", settings: "系统设置" };
+    document.getElementById("pageTitle").textContent = titles[page] || "订单核对";
+    document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.page === page));
+    document.querySelectorAll(".page-view").forEach((v) => v.classList.toggle("active", v.id === `page-${page}`));
+  }
+
+  function bindDropzone() {
+    const dz = document.getElementById("csvDropzone");
+    if (!dz) return;
+    ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("dragover"); }));
+    ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("dragover"); }));
+    dz.addEventListener("drop", (e) => { if (e.dataTransfer?.files) handleFiles(e.dataTransfer.files); });
+  }
+
+  function init() {
+    loadState();
+    document.getElementById("setOrgName").value = state.settings.orgName || "";
+    document.getElementById("setDefaultUser").value = state.settings.defaultUser || "";
+    bindDropzone();
+    recompute();
+    checkBackendHealth();
+  }
+
+  root.App = {
+    go,
+    setFilter,
+    onSearchOrders,
+    pickOrder,
+    setSubtab,
+    onReplyInput,
+    onDraftInput,
+    copyCustomerReply,
+    copySingleDraft,
+    copyAllDrafts,
+    fillQuestion,
+    runSmartAnalysis,
+    submitQuestion,
+    submitConfirm,
+    deleteOrder,
+    switchTable,
+    clearImportErrors,
+    removeRow,
+    openRowModal,
+    closeRowModal,
+    saveRowModal,
+    handleFiles,
+    downloadTemplates,
+    exportAllCsv,
+    loadSampleData,
+    clearAllData,
+    openNewOrderModal,
+    closeNewOrderModal,
+    submitNewOrder,
+    renderRecords,
+    exportRecordsCsv,
+    saveBasicSettings,
+    saveClientApiConfig,
+    clearClientApiConfig,
+    printSheet,
+  };
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})(typeof globalThis !== "undefined" ? globalThis : this);
