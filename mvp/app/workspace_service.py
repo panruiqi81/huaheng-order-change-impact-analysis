@@ -334,12 +334,10 @@ def analyze_workspace_order(payload: dict, gateway: ModelGateway | None) -> dict
         f"【工作台订单分析请求】\n"
         f"订单核对事实摘要：\n{digest}\n\n"
         f"待确认事项JSON：\n{json.dumps(rr.get('pending') or [], ensure_ascii=False)}\n\n"
-        "请只输出一个 JSON 对象，格式严格如下（不要带其他说明文字）：\n"
-        "{\n"
-        '  "summary": "60-130字的影响分析摘要，写明版本状态、产能库存缺口及待确认岗位",\n'
-        '  "customer_reply": "50-100字的客户沟通参考回复，礼貌说明已收到变更并正在内部核实产能与排期，不作未经批准的交期承诺",\n'
-        '  "drafts": [{"pending_id": "P1", "audience": "对应负责岗位", "text": "针对该岗位事项的40-90字协同确认消息"}]\n'
-        "}"
+        "请只输出紧凑的一行 JSON 对象（不要换行缩进，不要带代码块或其他文字），格式如下：\n"
+        '{"summary":"60-120字的影响分析摘要，写明当前订单版本、产能库存缺口及待确认岗位",'
+        '"customer_reply":"50-90字的客户沟通参考回复，说明已收到变更并正在内部核实产能排期，不承诺未经批准的交期",'
+        '"drafts":[{"pending_id":"P1","audience":"对应负责岗位","text":"针对该岗位具体事项的40-80字协同确认消息"}]}'
     )
 
     calls = []
@@ -361,7 +359,25 @@ def analyze_workspace_order(payload: dict, gateway: ModelGateway | None) -> dict
             parsed = _extract_json_obj(rec["text"])
         except (ValueError, json.JSONDecodeError):
             plain = rec["text"].strip()
-            parsed = {"summary": plain if not forbidden_hits(plain) else fallback["summary"]}
+            m_sum = re.search(r'"summary"\s*:\s*"([^"]+)"', plain)
+            m_rep = re.search(r'"customer_reply"\s*:\s*"([^"]+)"', plain)
+            recovered_drafts = [
+                {"pending_id": m.group(1), "audience": m.group(2), "text": m.group(3)}
+                for m in re.finditer(
+                    r'\{\s*"pending_id"\s*:\s*"([^"]+)"\s*,\s*"audience"\s*:\s*"([^"]*)"\s*,\s*"text"\s*:\s*"([^"]+)"\s*\}',
+                    plain,
+                )
+            ]
+            if m_sum or m_rep or recovered_drafts:
+                parsed = {
+                    "summary": m_sum.group(1).strip() if m_sum else fallback["summary"],
+                    "customer_reply": m_rep.group(1).strip() if m_rep else fallback["customer_reply"],
+                    "drafts": recovered_drafts,
+                }
+            elif plain.startswith("{") or plain.startswith("[") or '"summary"' in plain:
+                parsed = {"summary": fallback["summary"]}
+            else:
+                parsed = {"summary": plain if not forbidden_hits(plain) else fallback["summary"]}
         summary = str(parsed.get("summary") or fallback["summary"]).strip()
         customer_reply = str(parsed.get("customer_reply") or fallback["customer_reply"]).strip()
         raw_drafts = parsed.get("drafts") if isinstance(parsed.get("drafts"), list) else []

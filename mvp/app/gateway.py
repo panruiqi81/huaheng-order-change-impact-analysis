@@ -201,7 +201,7 @@ def _generate_with_local_qwen(system: str, user: str) -> tuple[str, str]:
     with torch.no_grad():
         generated_ids = model.generate(
             **inputs,
-            max_new_tokens=200,
+            max_new_tokens=320,
             do_sample=True,
             temperature=0.35,
             top_p=0.85,
