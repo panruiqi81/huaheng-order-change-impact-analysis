@@ -158,6 +158,7 @@
     callLogs: [], // [{started_at, purpose, model, duration_ms, ok}]
     records: [],
     settings: { orgName: "", defaultUser: "" },
+    apiBase: ".",
     backendHealth: { online: false, gateway: null, model: null },
     clientApi: { url: "https://api.deepseek.com/chat/completions", model: "deepseek-chat", key: "" },
     editingRowIdx: null,
@@ -243,35 +244,41 @@
   async function checkBackendHealth() {
     const tag = document.getElementById("llmStatusTag");
     const desc = document.getElementById("llmStatusDesc");
-    try {
-      const resp = await fetch("./api/health");
-      if (!resp.ok) throw new Error("offline");
-      const data = await resp.json();
-      state.backendHealth = {
-        online: true,
-        gateway: data.gateway,
-        model: data.model,
-      };
-      if (data.gateway && data.gateway !== "fake") {
-        tag.className = "tag tag-OK";
-        tag.textContent = `在线智能服务已就绪 (${data.model})`;
-        desc.textContent = `当前已连接云端/本地大模型服务（${data.model}），可直接在订单页使用“智能生成解读与草稿”和“智能问答”。`;
-      } else if (data.gateway === "fake") {
-        tag.className = "tag tag-ATTENTION";
-        tag.textContent = "本地测试通道运行中";
-      } else {
-        tag.className = "tag tag-MANUAL_REVIEW";
-        tag.textContent = "未配置服务端模型密钥";
-      }
-    } catch (_) {
-      state.backendHealth = { online: false, gateway: null, model: null };
-      if (state.clientApi.key) {
-        tag.className = "tag tag-OK";
-        tag.textContent = `直连模式已启用 (${state.clientApi.model})`;
-      } else {
-        tag.className = "tag tag-MANUAL_REVIEW";
-        tag.textContent = "独立离线模式（可在下方配置接口密钥启用智能问答）";
-      }
+    const bases = [".", "https://panruiqi81-huaheng-order-system.ms.show"];
+    for (const base of bases) {
+      try {
+        const resp = await fetch(`${base}/api/health`);
+        if (!resp.ok) continue;
+        const data = await resp.json();
+        if (data && data.status === "ok") {
+          state.apiBase = base;
+          state.backendHealth = {
+            online: true,
+            gateway: data.gateway,
+            model: data.model,
+          };
+          if (data.gateway && data.gateway !== "fake") {
+            tag.className = "tag tag-OK";
+            tag.textContent = `在线智能服务已就绪 (${data.model})`;
+            desc.textContent = `当前已连接大模型服务（${data.model}），可直接在订单页使用“智能生成解读与草稿”和“智能问答”。`;
+          } else if (data.gateway === "fake") {
+            tag.className = "tag tag-ATTENTION";
+            tag.textContent = "本地测试通道运行中";
+          } else {
+            tag.className = "tag tag-MANUAL_REVIEW";
+            tag.textContent = "未配置服务端模型密钥";
+          }
+          return;
+        }
+      } catch (_) {}
+    }
+    state.backendHealth = { online: false, gateway: null, model: null };
+    if (state.clientApi.key) {
+      tag.className = "tag tag-OK";
+      tag.textContent = `直连模式已启用 (${state.clientApi.model})`;
+    } else {
+      tag.className = "tag tag-MANUAL_REVIEW";
+      tag.textContent = "独立离线模式（可在下方配置接口密钥启用智能问答）";
     }
   }
 
@@ -1074,7 +1081,7 @@
     try {
       const norm = normalizeTablesForEngine();
       if (state.backendHealth.online) {
-        const resp = await fetch("./api/workspace/analyze", {
+        const resp = await fetch(`${state.apiBase}/api/workspace/analyze`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ order_id: ev.orderId, order_meta: ev.meta, tables: norm.tables, errors: norm.errors }),
@@ -1145,7 +1152,7 @@
       let answer = "", modelName = "", duration = 0;
 
       if (state.backendHealth.online) {
-        const resp = await fetch("./api/workspace/ask", {
+        const resp = await fetch(`${state.apiBase}/api/workspace/ask`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ question: raw, order_id: ev.orderId, order_meta: ev.meta, tables: norm.tables, errors: norm.errors }),
@@ -1264,7 +1271,7 @@
 
     if (state.backendHealth.online) {
       try {
-        await fetch("./api/workspace/confirm", {
+        await fetch(`${state.apiBase}/api/workspace/confirm`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
