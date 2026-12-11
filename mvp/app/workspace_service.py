@@ -217,6 +217,83 @@ def _extract_json_obj(text: str) -> dict:
     return json.loads(cleaned[idx : ridx + 1])
 
 
+def _build_chinese_digest(order_id: str, rr: dict, tables: dict) -> str:
+    """将结构化核算结果整理为清晰紧凑的中文事实摘要，既大幅缩短提示词长度又消除小模型算术歧义。"""
+    lines = [f"订单号：{order_id}"]
+    erp_rows = [r for r in (tables.get("erp") or []) if isinstance(r, dict) and str(r.get("order_id") or "").strip() == order_id]
+    if erp_rows:
+        erp_desc = "；".join(
+            f"{r.get('change_version')}（数量 {r.get('qty')} 件，交期 {r.get('due_date') or '未填'}，状态 {r.get('status')}）"
+            for r in erp_rows
+        )
+        lines.append(f"订单版本记录：{erp_desc}")
+
+    mes_rows = [r for r in (tables.get("mes") or []) if isinstance(r, dict) and str(r.get("order_id") or "").strip() == order_id]
+    mes_desc = "；".join(
+        f"排产单 {r.get('schedule_id') or '-'}（产线 {r.get('line_id') or '-'}，按 {r.get('planned_version')} 排产 {r.get('qty')} 件）"
+        for r in mes_rows
+    ) or "无"
+    ver = rr.get("version_check") or {}
+    lines.append(
+        f"版本与排产对齐：已生效版本={ver.get('approved_version') or '无'}，"
+        f"最新变更版本={ver.get('latest_version') or '无'}，"
+        f"车间当前排产={mes_desc}"
+    )
+
+    cap = rr.get("capacity_check") or {}
+    reg_cap = cap.get("confirmed_capacity") or 0
+    stock = cap.get("usable_inventory") or 0
+    ot = cap.get("pending_overtime") or 0
+    for sc in cap.get("scenarios") or []:
+        v = sc.get("version")
+        demand = sc.get("qty") if sc.get("qty") is not None else sc.get("demand", 0)
+        due = sc.get("due_date") or ""
+        supply = sc.get("supply") if sc.get("supply") is not None else (reg_cap + stock)
+        gap = sc.get("gap") or 0
+        due_part = f"，交期 {due}" if due else ""
+        if gap > 0:
+            lines.append(
+                f"按 {v}（需求 {demand} 件{due_part}）核算：已确认常规产能 {reg_cap} 件 + 合格可用库存 {stock} 件 = 已确认供给合计 {supply} 件，"
+                f"对比需求 {demand} 件仍存在净缺口 {gap} 件【结论：供给不足，不能满足 {demand} 件需求，严禁承诺按期全量交付】；"
+                f"另有待审批加班产能 {ot} 件（尚未获批，不得计入可用产能）。"
+            )
+        else:
+            lines.append(
+                f"按 {v}（需求 {demand} 件{due_part}）核算：已确认常规产能 {reg_cap} 件 + 合格可用库存 {stock} 件 = 已确认供给合计 {supply} 件，"
+                f"缺口 0 件（常规产能与合格库存可覆盖需求）；待审批加班 {ot} 件。"
+            )
+
+    wms_rows = [r for r in (tables.get("wms") or []) if isinstance(r, dict) and str(r.get("order_id") or "").strip() == order_id]
+    if wms_rows:
+        w_desc = "；".join(f"批次 {r.get('batch_id')}（物料 {r.get('sku') or '-'}，数量 {r.get('available_qty')} 件）" for r in wms_rows)
+        lines.append(f"在库物料批次：{w_desc}")
+    qf = rr.get("quality_findings") or []
+    if qf:
+        q_desc = "；".join(str(q.get("message") or q.get("code") or "") for q in qf)
+        lines.append(f"质量限制提醒：{q_desc}")
+
+    pending = rr.get("pending") or []
+    if pending:
+        p_desc = "；".join(f"{p['id']}[{p['owner']}]{p['item']}" for p in pending)
+        lines.append(f"待确认事项（共 {len(pending)} 项，确认前不可对外承诺新交期）：{p_desc}")
+    else:
+        lines.append("待确认事项：无（各项数据均已对齐确认）。")
+    return "\n".join(lines)
+
+
+_FALSE_SATISFY_RE = re.compile(r"(?<!不)(?<!未)(?<!无法)(?<!不能)(?<!难以)(?:可以满足|能够满足|足以满足|完全满足|可满足客户)")
+
+
+def _has_shortfall_contradiction(text: str, rr: dict) -> tuple[bool, dict]:
+    cap = rr.get("capacity_check") or {}
+    scs = cap.get("scenarios") or []
+    last_sc = scs[-1] if scs else {}
+    gap = last_sc.get("gap") or 0
+    if gap > 0 and _FALSE_SATISFY_RE.search(text or ""):
+        return True, last_sc
+    return False, last_sc
+
+
 def analyze_workspace_order(payload: dict, gateway: ModelGateway | None) -> dict:
     order_id = str(payload.get("order_id") or "").strip()
     if not order_id:
@@ -243,34 +320,25 @@ def analyze_workspace_order(payload: dict, gateway: ModelGateway | None) -> dict
             "calls": [],
         }
 
-    slim_context = {
-        "order_id": order_id,
-        "meta": payload.get("order_meta") or {},
-        "overall_status": rr["overall_status"],
-        "version_check": rr.get("version_check"),
-        "capacity_check": rr.get("capacity_check"),
-        "quality_findings": rr.get("quality_findings"),
-        "confirmed": rr.get("confirmed"),
-        "pending": rr.get("pending"),
-    }
+    digest = _build_chinese_digest(order_id, rr, tables)
 
     system_prompt = (
         "你是企业生产计划与订单协同专员。请根据给定的订单核对数据，输出简洁、自然、可直接用于日常办公的中文内容。\n"
         "严格遵守：\n"
         "1. 所有数量、缺口、产能、库存、版本号必须与给定数据完全一致，禁止重算或编造任何数字；\n"
         "2. 待批加班未获批前不能算入可用产能；冻结或待复检批次不能算入可用库存，也不能替质检人员下达放行决定；\n"
-        "3. 对客户的回复只能同步已确认进展和“正在内部核实”事项，存在待确认项时不得承诺按期交货；\n"
-        "4. 不要出现任何内部代码编号、规则代号或技术术语。"
+        "3. 对客户的回复只能同步已确认进展和“正在内部核实”事项，存在缺口或待确认项时绝不可写“可以满足交期”或承诺按期交货；\n"
+        "4. 每条内部协同草稿必须针对该负责岗位的具体事项编写，严禁在不同草稿中重复同一句话，也不要出现内部代码编号。"
     )
     user_prompt = (
         f"【工作台订单分析请求】\n"
-        f"订单核对数据：\n{json.dumps(slim_context, ensure_ascii=False, indent=2)}\n\n"
+        f"订单核对事实摘要：\n{digest}\n\n"
         f"待确认事项JSON：\n{json.dumps(rr.get('pending') or [], ensure_ascii=False)}\n\n"
         "请只输出一个 JSON 对象，格式严格如下（不要带其他说明文字）：\n"
         "{\n"
-        '  "summary": "80-150字的影响分析摘要，写明版本对齐情况、产能库存缺口及需要哪些岗位确认",\n'
-        '  "customer_reply": "60-120字的客户沟通参考回复，语气礼貌自然，不作未经批准的交期承诺",\n'
-        '  "drafts": [{"pending_id": "P1", "audience": "对应负责岗位", "text": "50-110字的内部协同确认消息"}]\n'
+        '  "summary": "60-130字的影响分析摘要，写明版本状态、产能库存缺口及待确认岗位",\n'
+        '  "customer_reply": "50-100字的客户沟通参考回复，礼貌说明已收到变更并正在内部核实产能与排期，不作未经批准的交期承诺",\n'
+        '  "drafts": [{"pending_id": "P1", "audience": "对应负责岗位", "text": "针对该岗位事项的40-90字协同确认消息"}]\n'
         "}"
     )
 
@@ -289,18 +357,28 @@ def analyze_workspace_order(payload: dict, gateway: ModelGateway | None) -> dict
         record_call(call_info)
         calls.append(call_info)
 
-        parsed = _extract_json_obj(rec["text"])
+        try:
+            parsed = _extract_json_obj(rec["text"])
+        except (ValueError, json.JSONDecodeError):
+            plain = rec["text"].strip()
+            parsed = {"summary": plain if not forbidden_hits(plain) else fallback["summary"]}
         summary = str(parsed.get("summary") or fallback["summary"]).strip()
         customer_reply = str(parsed.get("customer_reply") or fallback["customer_reply"]).strip()
         raw_drafts = parsed.get("drafts") if isinstance(parsed.get("drafts"), list) else []
 
-        # 业务护栏检查：若模型误写了违规交期承诺或越权放行，回退对应单条为安全草稿
-        if forbidden_hits(customer_reply):
+        # 业务护栏检查：若模型误写了违规交期承诺、越权放行、与缺口事实矛盾或非对客话术，回退对应单条为安全草稿
+        bad_summary, _ = _has_shortfall_contradiction(summary, rr)
+        if forbidden_hits(summary) or bad_summary:
+            summary = fallback["summary"]
+
+        bad_reply, _ = _has_shortfall_contradiction(customer_reply, rr)
+        if forbidden_hits(customer_reply) or bad_reply or "所有员工" in customer_reply:
             customer_reply = fallback["customer_reply"]
 
         fb_map = {d["pending_id"]: d for d in fallback["drafts"]}
         clean_drafts = []
         seen_ids = set()
+        seen_texts = {customer_reply}
         for d in raw_drafts:
             if not isinstance(d, dict):
                 continue
@@ -309,9 +387,11 @@ def analyze_workspace_order(payload: dict, gateway: ModelGateway | None) -> dict
                 continue
             seen_ids.add(pid)
             txt = str(d.get("text") or "").strip()
-            if not txt or forbidden_hits(txt):
+            bad_draft, _ = _has_shortfall_contradiction(txt, rr)
+            if not txt or forbidden_hits(txt) or bad_draft or txt in seen_texts:
                 clean_drafts.append(fb_map[pid])
             else:
+                seen_texts.add(txt)
                 clean_drafts.append({
                     "pending_id": pid,
                     "audience": str(d.get("audience") or fb_map[pid]["audience"]).strip(),
@@ -377,19 +457,22 @@ def ask_workspace_assistant(payload: dict, gateway: ModelGateway | None) -> dict
         if isinstance(r, dict) and str(r.get("order_id") or "").strip()
     })
 
+    target_rr = None
     if not all_orders:
         context_block = "当前工作台状态：未加载任何订单数据。"
     else:
         snap = build_snapshot_from_tables(tables, payload.get("errors"))
         target_oid = order_id if order_id in all_orders else all_orders[0]
-        evaluations = {}
-        for oid in all_orders[:10]:
-            evaluations[oid] = oc_evaluate(snap, oid)
+        digests = []
+        for oid in all_orders[:8]:
+            ev = oc_evaluate(snap, oid)
+            if oid == target_oid:
+                target_rr = ev
+            digests.append(_build_chinese_digest(oid, ev, tables))
         context_block = (
             f"当前选中订单：{target_oid}\n"
             f"已录入全部订单列表：{', '.join(all_orders)}\n"
-            f"原始台账数据：{json.dumps(tables, ensure_ascii=False)}\n"
-            f"系统核算结果：{json.dumps(evaluations, ensure_ascii=False)}"
+            "【各订单核对事实摘要】\n" + "\n---\n".join(digests)
         )
 
     if gateway is None:
@@ -420,11 +503,28 @@ def ask_workspace_assistant(payload: dict, gateway: ModelGateway | None) -> dict
             "duration_ms": rec["duration_ms"],
             "ok": rec["ok"],
         }
+        answer_text = rec["text"].strip()
+        if target_rr is not None:
+            bad_ans, last_sc = _has_shortfall_contradiction(answer_text, target_rr)
+            if bad_ans:
+                cap_chk = target_rr.get("capacity_check") or {}
+                reg_cap = cap_chk.get("confirmed_capacity") or 0
+                stock = cap_chk.get("usable_inventory") or 0
+                supply = last_sc.get("supply") if last_sc.get("supply") is not None else (reg_cap + stock)
+                demand = last_sc.get("qty") if last_sc.get("qty") is not None else last_sc.get("demand", 0)
+                gap = last_sc.get("gap") or 0
+                ver_name = last_sc.get("version", "新版本")
+                answer_text = (
+                    f"根据订单 {order_id or all_orders[0]} 的当前台账核算：按 {ver_name} 需求 {demand} 件测算，"
+                    f"当前已确认常规产能为 {reg_cap} 件、合格可用库存为 {stock} 件，合计已确认供给仅 {supply} 件，"
+                    f"仍存在 {gap} 件净缺口（待批加班未获批前不能计入可用产能）。因此目前暂不能直接承诺按新交期全量交付，"
+                    "建议向客户同步当前已确认排产进展，待内部完成产能与变更单会签后再正式答复。"
+                )
         record_call(call_info)
         return {
             "question": question,
             "order_id": order_id,
-            "answer": rec["text"],
+            "answer": answer_text,
             "call": call_info,
         }
     except GatewayError as exc:

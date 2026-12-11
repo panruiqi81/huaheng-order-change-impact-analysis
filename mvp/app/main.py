@@ -2,16 +2,18 @@
 
 运行（mvp/ 目录下）：
     python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-容器公网环境（如魔搭创空间 Docker）：
-    python -m uvicorn app.main:app --host 0.0.0.0 --port 7860
+容器公网环境（如魔搭创空间）：
+    由根目录 app.py 挂载 Gradio 6 容器网关兼容层并监听 0.0.0.0:7860
 """
 
 from __future__ import annotations
 
+import os
 import threading
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -22,7 +24,7 @@ from eval.cases import CASES  # noqa: E402
 from . import MVP_ROOT, MVP_VERSION, PROMPT_VERSION
 from .agent import load_scenario, run_agent
 from .facts import load_facts
-from .gateway import GatewayError, ModelGateway, detect_kind
+from .gateway import GatewayError, ModelGateway, detect_kind, has_local_transformers
 from .store import ReviewError, RunStore
 from .workspace_service import (
     WorkspaceValidationError,
@@ -34,6 +36,8 @@ from .workspace_service import (
 )
 
 app = FastAPI(title="订单变更影响分析与待确认沟通系统", version=MVP_VERSION)
+
+STATIC_DIR = MVP_ROOT / "static"
 
 _gateway_lock = threading.Lock()
 _gateway: ModelGateway | None = None
@@ -100,7 +104,30 @@ def health():
         "model": gw.model if gw else None,
         "gateway_error": _gateway_error,
         "detected_kind": detect_kind(),
+        "local_transformers": has_local_transformers(),
     }
+
+
+# ---- 显式静态资源路由（确保挂载 Gradio 根路由时静态资源仍可直达） ----
+@app.get("/index.html", include_in_schema=False)
+@app.get("/workspace.html", include_in_schema=False)
+def serve_workspace_html():
+    return FileResponse(STATIC_DIR / "index.html", media_type="text/html; charset=utf-8")
+
+
+@app.get("/styles.css", include_in_schema=False)
+def serve_styles_css():
+    return FileResponse(STATIC_DIR / "styles.css", media_type="text/css; charset=utf-8")
+
+
+@app.get("/app.js", include_in_schema=False)
+def serve_app_js():
+    return FileResponse(STATIC_DIR / "app.js", media_type="application/javascript; charset=utf-8")
+
+
+@app.get("/engine.js", include_in_schema=False)
+def serve_engine_js():
+    return FileResponse(STATIC_DIR / "engine.js", media_type="application/javascript; charset=utf-8")
 
 
 # ---- 企业通用工作台接口 ----
@@ -196,4 +223,5 @@ def review(req: ReviewRequest):
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
-app.mount("/", StaticFiles(directory=MVP_ROOT / "static", html=True), name="static")
+if os.environ.get("OC_MOUNT_GRADIO") != "1":
+    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
