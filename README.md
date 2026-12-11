@@ -22,13 +22,14 @@
 
 ## 二、公网部署地址（中国大陆直连）
 
-- **主部署地址（全栈在线版 · 阿里云魔搭创空间国内直连，已接入云端真实大模型）**：
-  - 全屏工作台：<https://www.modelscope.cn/studios/panruiqi81/huaheng-order-system?mode=full>
+- **主部署地址（全栈在线版 · 阿里云魔搭创空间国内直连，内置真实大模型推理服务）**：
+  - 独立全屏直达：<https://panruiqi81-huaheng-order-system.ms.show/index.html>
+  - 创空间全屏页：<https://www.modelscope.cn/studios/panruiqi81/huaheng-order-system?mode=full>
   - 创空间主页：<https://www.modelscope.cn/studios/panruiqi81/huaheng-order-system>
-- **静态备用地址（GitHub Pages）**：
+- **双线备用地址（GitHub Pages，海外/开启代理网络可直连，并支持跨域联动云端推理后端）**：
   - <https://panruiqi81.github.io/huaheng-order-change-impact-analysis/>
 
-> 打开公网主部署地址后，可直接点击页面中的 **「+ 新建订单」** 录入业务数据，或点击 **「载入示例数据体验」** 一键加载测试订单，体验核对详情、智能拟稿、业务问答与人工确认完整流程。
+> 打开任一公网部署地址后，可直接点击页面中的 **「+ 新建订单」** 录入业务数据，或点击 **「载入示例数据体验」** 一键加载测试订单，体验核对详情、智能拟稿、业务问答与人工确认完整流程。（注：若本机开启了全局境外代理导致 `*.ms.show` 国内网关握手被拦截，请将 `*.ms.show` 加入直连规则或直接访问上方双线备用地址。）
 
 ---
 
@@ -55,13 +56,14 @@ cd huaheng-order-change-impact-analysis
 pip install -r mvp/requirements.txt -i https://mirrors.aliyun.com/pypi/simple/
 ```
 
-### 2. 配置真实大模型通道（四选一，自动检测）
+### 2. 配置真实大模型通道（五选一，自动检测与兜底）
 
-系统网关（[`mvp/app/gateway.py`](mvp/app/gateway.py)）支持以下四种真实模型通道，任选其一配置即可：
+系统网关（[`mvp/app/gateway.py`](mvp/app/gateway.py)）支持以下五种真实模型通道，任选其一配置即可：
 
 | 通道名称 | 配置方式 | 默认模型 |
 |---|---|---|
-| **魔搭免费推理 API**（推荐） | 设置环境变量 `MODELSCOPE_SDK_TOKEN`（可在魔搭个人中心免费获取） | `Qwen/Qwen2.5-72B-Instruct` |
+| **魔搭免费推理 API**（推荐） | 设置环境变量 `MODELSCOPE_SDK_TOKEN`（若未绑定云账号触发 401/403，会自动平滑切换至容器内置模型） | `Qwen/Qwen2.5-72B-Instruct` |
+| **本地 PyTorch / Transformers** | 安装 `transformers` + `torch`（或设置 `OC_MODEL_GATEWAY=local_qwen`），免外部密钥离线/容器内直跑 | `Qwen/Qwen2.5-0.5B-Instruct` |
 | **DeepSeek 官方 API** | 设置环境变量 `DEEPSEEK_API_KEY` | `deepseek-chat` |
 | **本地 Ollama** | 本机启动 Ollama 服务（默认监听 `http://127.0.0.1:11434`） | `qwen2.5:0.5b`（可通过 `OC_OLLAMA_MODEL` 指定） |
 | **DeepSeek Harness 客户端** | 本机安装并登录客户端，系统自动识别 | `deepseek-flash` |
