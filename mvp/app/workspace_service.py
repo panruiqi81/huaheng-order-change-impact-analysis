@@ -289,6 +289,12 @@ def _has_shortfall_contradiction(text: str, rr: dict) -> tuple[bool, dict]:
     scs = cap.get("scenarios") or []
     last_sc = scs[-1] if scs else {}
     gap = last_sc.get("gap") or 0
+    # A model can acknowledge a shortage yet quote the overtime amount as the gap.
+    amounts = re.findall(
+        r"(?:短缺|缺口|还差|缺少|差额|缺货|不足)[^\d。；，\n]{0,8}([\d,]+)\s*件", text or ""
+    )
+    if any(n.replace(",", "").lstrip("0") != str(gap).lstrip("0") for n in amounts):
+        return True, last_sc
     if gap > 0 and _FALSE_SATISFY_RE.search(text or ""):
         return True, last_sc
     return False, last_sc
@@ -452,6 +458,37 @@ def analyze_workspace_order(payload: dict, gateway: ModelGateway | None) -> dict
         }
 
 
+def _capacity_answer(question: str, rr: dict) -> str | None:
+    """Use ledger arithmetic for quantities. Never substitute overtime for a shortage."""
+    if not re.search(r"缺口|短缺|还差|差多少|加班|产能.*多少|库存.*多少", question):
+        return None
+    if re.search(r"运费|承运|价格|行情|单价|成本", question):
+        return None
+    cap = rr.get("capacity_check") or {}
+    scenarios = cap.get("scenarios") or []
+    if not scenarios or cap.get("confirmed_capacity") is None or rr.get("overall_status") == "MANUAL_REVIEW":
+        return "台账信息不完整，请补齐排产、产能、库存和质检记录后再测算缺口。"
+    versions = re.findall(r"(?i)\bV\d+\b|[vV]\d+", question)
+    if versions:
+        scenarios = [s for s in scenarios if str(s["version"]).upper() in {v.upper() for v in versions}]
+    elif re.search(r"旧版|原版本|生效版", question):
+        approved = (rr.get("version_check") or {}).get("approved_version")
+        scenarios = [s for s in scenarios if s["version"] == approved]
+    elif not re.search(r"各版本|分别|对比", question):
+        scenarios = scenarios[-1:]
+    if not scenarios or any(s.get("gap") is None for s in scenarios):
+        return "未找到所选版本的完整测算，请核对版本与台账。"
+    parts = [
+        f"按 {s['version']} 需求 {s['qty']} 件核算，已确认产能 {cap['confirmed_capacity']} 件"
+        f" + 合格库存 {cap['usable_inventory']} 件 = {s['supply']} 件，净缺口 {s['gap']} 件。"
+        for s in scenarios
+    ]
+    return "【台账核算】" + "".join(parts) + (
+        f"待批加班 {cap.get('pending_overtime') or 0} 件，未获批前不能计入可用产能。"
+        "交期以内部确认结果为准。"
+    )
+
+
 def ask_workspace_assistant(payload: dict, gateway: ModelGateway | None) -> dict:
     raw_q = payload.get("question")
     if raw_q is None or not str(raw_q).strip():
@@ -522,7 +559,10 @@ def ask_workspace_assistant(payload: dict, gateway: ModelGateway | None) -> dict
         answer_text = rec["text"].strip()
         if target_rr is not None:
             bad_ans, last_sc = _has_shortfall_contradiction(answer_text, target_rr)
-            if bad_ans:
+            computed = _capacity_answer(question, target_rr)
+            if computed is not None:
+                answer_text = computed
+            elif bad_ans and last_sc.get("gap"):
                 cap_chk = target_rr.get("capacity_check") or {}
                 reg_cap = cap_chk.get("confirmed_capacity") or 0
                 stock = cap_chk.get("usable_inventory") or 0
