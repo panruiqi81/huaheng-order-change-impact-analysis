@@ -19,6 +19,9 @@ jobs:
       - name: Install MVP dependencies
         run: pip install -r mvp/requirements.txt
 
+      - name: Check frontend mirror sync (mvp/static == demo)
+        run: python tools/sync_frontend.py --check
+
       - name: Prototype unit tests (stdlib only)
         working-directory: prototype
         run: python -m unittest discover -s tests -v
@@ -44,3 +47,34 @@ jobs:
 
       # 真实模型评估（tools/run_live_eval.py）依赖本机登录态（DeepSeek Harness /
       # DEEPSEEK_API_KEY / Ollama），不在 CI 运行；证据见 mvp/eval/live-report.md。
+
+  enterprise:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: huaheng_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d huaheng_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install MVP dependencies
+        run: pip install -r mvp/requirements.txt
+
+      - name: Enterprise PostgreSQL integration test
+        env:
+          OC_TEST_DSN: postgresql://postgres:test_ci_password@127.0.0.1:5432/huaheng_test
+        run: python tools/check_team.py

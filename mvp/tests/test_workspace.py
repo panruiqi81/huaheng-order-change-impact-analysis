@@ -78,5 +78,63 @@ class TestWorkspaceService(unittest.TestCase):
             save_workspace_confirmation({"order_id": "SO-2026-01", "reviewer": "  ", "decision": "approve"})
 
 
+    def test_ask_prioritizes_selected_order_beyond_eight(self):
+        # 构造 10 个订单，选中排在第 10 位的订单（此前 all_orders[:8] 会遗漏它并跳过护栏）
+        tables = {"erp": [], "mes": [], "cap": [{"line_id": "L1", "confirmed_capacity": 100, "pending_overtime": 50}], "wms": [], "qms": []}
+        for idx in range(1, 11):
+            oid = f"SO-2026-{idx:02d}"
+            tables["erp"].append({"order_id": oid, "change_version": "V1", "qty": 100, "due_date": "2026-12-25", "status": "released"})
+            if idx == 10:
+                tables["erp"].append({"order_id": oid, "change_version": "V2", "qty": 180, "due_date": "2026-12-20", "status": "proposed"})
+            tables["mes"].append({"schedule_id": f"P-{idx}", "order_id": oid, "planned_version": "V1", "qty": 100, "line_id": "L1"})
+            tables["wms"].append({"order_id": oid, "sku": "M1", "batch_id": f"B-{idx}", "available_qty": 20, "wms_hold_status": "released"})
+            tables["qms"].append({"batch_id": f"B-{idx}", "hold_status": "released", "record_version": 1, "signed_by": "QA"})
+
+        fake_gw = mock.MagicMock()
+        fake_gw.kind = "fake"
+        fake_gw.model = "fake-mock"
+        fake_gw.complete.return_value = {
+            "call_id": "c1", "gateway": "fake", "model": "fake-mock",
+            "started_at": "2026-12-15T00:00:00Z", "duration_ms": 1, "ok": True,
+            "text": "当前产能完全满足客户要求，我们保证按期交付。",
+        }
+        ans = ask_workspace_assistant(
+            {"question": "这笔订单现在可以给客户回复吗？", "order_id": "SO-2026-10", "tables": tables},
+            fake_gw,
+        )
+        # 确认第 10 个订单被纳入提示词，且违规承诺被护栏拦截并回退为 60 件净缺口核算
+        called_user_prompt = fake_gw.complete.call_args[0][2]
+        self.assertIn("SO-2026-10", called_user_prompt)
+        self.assertIn("60 件净缺口", ans["answer"])
+        self.assertNotIn("保证按期交付", ans["answer"])
+
+    def test_ask_blocks_forbidden_and_false_shortage_when_gap_zero(self):
+        zero_gap_tables = {
+            "erp": [{"order_id": "SO-ZERO", "change_version": "V1", "qty": 500, "due_date": "2026-12-25", "status": "released"}],
+            "mes": [{"schedule_id": "P-1", "order_id": "SO-ZERO", "planned_version": "V1", "qty": 500, "line_id": "L1"}],
+            "cap": [{"line_id": "L1", "confirmed_capacity": 600, "pending_overtime": 0}],
+            "wms": [{"order_id": "SO-ZERO", "sku": "M1", "batch_id": "B-1", "available_qty": 100, "wms_hold_status": "released"}],
+            "qms": [{"batch_id": "B-1", "hold_status": "released", "record_version": 1, "signed_by": "QA"}],
+        }
+        fake_gw = mock.MagicMock()
+        fake_gw.kind = "fake"
+        fake_gw.model = "fake-mock"
+        # 场景 1: 缺口为 0，但模型误报短缺 150 件
+        fake_gw.complete.return_value = {
+            "call_id": "c2", "gateway": "fake", "model": "fake-mock",
+            "started_at": "2026-12-15T00:00:00Z", "duration_ms": 1, "ok": True,
+            "text": "该订单目前短缺 150 件，无法交付。",
+        }
+        ans1 = ask_workspace_assistant({"question": "能安排生产吗？", "order_id": "SO-ZERO", "tables": zero_gap_tables}, fake_gw)
+        self.assertNotIn("短缺 150 件", ans1["answer"])
+        self.assertIn("SO-ZERO", ans1["answer"])
+
+        # 场景 2: 缺口为 0，但模型违规输出 RL-3 越权放行表述
+        fake_gw.complete.return_value["text"] = "已批准放行全部批次，保证按期交付。"
+        ans2 = ask_workspace_assistant({"question": "批次怎么处理？", "order_id": "SO-ZERO", "tables": zero_gap_tables}, fake_gw)
+        self.assertNotIn("批准放行", ans2["answer"])
+        self.assertNotIn("保证按期交付", ans2["answer"])
+
+
 if __name__ == "__main__":
     unittest.main()

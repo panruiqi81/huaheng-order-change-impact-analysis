@@ -14,7 +14,10 @@ services:
       timeout: 5s
       retries: 10
   web:
-    build: .
+    build:
+      context: .
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
     restart: unless-stopped
     environment:
       OC_ENTERPRISE: "1"
@@ -22,8 +25,14 @@ services:
       OC_ADMIN_PASSWORD: ${OC_ADMIN_PASSWORD:?run tools/init_env.py}
       MODELSCOPE_SDK_TOKEN: ${MODELSCOPE_SDK_TOKEN:-}
       OC_MODEL_TIMEOUT: "35"
+      OC_CLOUD_COOLDOWN_SECONDS: ${OC_CLOUD_COOLDOWN_SECONDS:-600}
+      OC_LOG_RETENTION_DAYS: ${OC_LOG_RETENTION_DAYS:-30}
+      OC_LOG_REDACT_BODY: ${OC_LOG_REDACT_BODY:-0}
+      OC_TRUST_PROXY: ${OC_TRUST_PROXY:-0}
     depends_on:
       db: {condition: service_healthy}
+    volumes:
+      - ./logs:/app/mvp/out/logs
     ports:
       - "127.0.0.1:7860:7860"
     healthcheck:

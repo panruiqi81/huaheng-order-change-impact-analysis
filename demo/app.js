@@ -277,7 +277,7 @@
         Object.assign(team,{actor:data.actor,role:data.role,dept:data.dept});
         restore(data);
         if(data.staff){
-          byId('staffList').innerHTML=data.staff.map(([n,r,a])=>`<p>${esc(n)} · ${esc(r)} ${!a?'停用':n===team.actor?'当前账号':`<button class="btn btn-sm" data-name="${esc(n)}" onclick="App.disableStaff(this.dataset.name)">停用</button>`}</p>`).join('');
+          byId('staffList').innerHTML=data.staff.map(([n,r,a])=>`<p>${esc(n)} · ${esc(r)} ${!a?`已停用 <button class="btn btn-sm" data-name="${esc(n)}" onclick="App.enableStaff(this.dataset.name)">启用</button>`:n===team.actor?'当前账号':`<button class="btn btn-sm" data-name="${esc(n)}" onclick="App.disableStaff(this.dataset.name)">停用</button> <button class="btn btn-sm" data-name="${esc(n)}" onclick="App.resetStaffPassword(this.dataset.name)">重置密码</button>`}</p>`).join('');
           byId('journal').textContent=data.journal.map(r=>r.join('  ')).join('\n');
         }
         byId('csvInput').accept='.csv,.xlsx';
@@ -2185,6 +2185,8 @@
     approval:value=>{approvalFilter=value;listPage=0;renderOrdersPage();},
     page:n=>{listPage=Math.max(0,listPage+n);renderOrdersPage();},
     disableStaff:name=>confirm('停用 '+name+' 并注销其会话？')&&manage({name,disable:true}),
+    enableStaff:name=>confirm('重新启用账号 '+name+'？')&&manage({name,enable:true}),
+    resetStaffPassword:name=>{const p=prompt('为 '+name+' 设置新密码（12-256 位）：');if(p)manage({name,reset_password:true,password:p});},
     newStaff:()=>manage({name:byId('staffName').value,password:byId('staffPw').value,role:byId('staffRole').value}),
     
     clearAllData,

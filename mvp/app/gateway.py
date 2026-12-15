@@ -43,7 +43,13 @@ LOCAL_QWEN_CANDIDATES = [
 
 _local_qwen_lock = threading.Lock()
 _local_qwen_bundle: dict | None = None
-_cloud_403_tripped = False
+_cloud_403_tripped_until: float = 0.0
+_last_log_prune_day: str = ""
+CLOUD_COOLDOWN_SECONDS = int(os.environ.get("OC_CLOUD_COOLDOWN_SECONDS", "600"))
+
+
+def _is_cloud_tripped() -> bool:
+    return _cloud_403_tripped_until > time.monotonic()
 
 DSH_CANDIDATES = [
     os.environ.get("DSH_CLI_PATH", ""),
@@ -254,7 +260,7 @@ class ModelGateway:
         self.model = {
             "harness": "deepseek-flash",
             "deepseek": os.environ.get("OC_DEEPSEEK_MODEL", "deepseek-chat"),
-            "modelscope": LOCAL_QWEN_CANDIDATES[0] if _cloud_403_tripped else MODELSCOPE_DEFAULT_MODEL,
+            "modelscope": LOCAL_QWEN_CANDIDATES[0] if _is_cloud_tripped() else MODELSCOPE_DEFAULT_MODEL,
             "local_qwen": LOCAL_QWEN_CANDIDATES[0],
             "ollama": os.environ.get("OC_OLLAMA_MODEL", "qwen2.5:0.5b"),
             "fake": "fake-deterministic",
@@ -299,7 +305,7 @@ class ModelGateway:
         raise GatewayError(f"模型调用失败（已重试）：{last_err}")
 
     def _dispatch(self, system: str, user: str, combined_prompt: str) -> str:
-        global _cloud_403_tripped
+        global _cloud_403_tripped_until
         if self.kind == "fake":
             return self._fake(combined_prompt)
         if self.kind == "harness":
@@ -317,7 +323,7 @@ class ModelGateway:
                 user,
             )
         if self.kind == "modelscope":
-            if not _cloud_403_tripped:
+            if not _is_cloud_tripped():
                 token = _get_modelscope_token()
                 models_to_try = [MODELSCOPE_DEFAULT_MODEL] + [
                     m for m in MODELSCOPE_FALLBACK_MODELS if m != MODELSCOPE_DEFAULT_MODEL
@@ -342,7 +348,8 @@ class ModelGateway:
                         raise
                 if last_exc is not None:
                     if has_local_transformers():
-                        _cloud_403_tripped = True
+                        cooldown = int(os.environ.get("OC_CLOUD_COOLDOWN_SECONDS", str(CLOUD_COOLDOWN_SECONDS)))
+                        _cloud_403_tripped_until = time.monotonic() + max(0, cooldown)
                     else:
                         raise last_exc
             # 自动无缝回退至容器本地真实 Qwen 大模型
@@ -408,7 +415,22 @@ class ModelGateway:
         from . import fake_responder
         return fake_responder.respond(prompt)
 
+    def _prune_old_logs(self, today_str: str) -> None:
+        global _last_log_prune_day
+        retention_days = int(os.environ.get("OC_LOG_RETENTION_DAYS", "30"))
+        if retention_days <= 0 or _last_log_prune_day == today_str:
+            return
+        _last_log_prune_day = today_str
+        cutoff = time.time() - retention_days * 86400
+        for p in self.log_dir.glob("*.jsonl"):
+            try:
+                if p.stat().st_mtime < cutoff:
+                    p.unlink()
+            except OSError:
+                pass
+
     def _log(self, call_id, task_id, purpose, prompt, response, started, duration, ok, error, attempt) -> dict:
+        redact = os.environ.get("OC_LOG_REDACT_BODY", "0") == "1"
         rec = {
             "call_id": call_id, "task_id": task_id, "purpose": purpose,
             "gateway": self.kind, "model": self.model, "attempt": attempt,
@@ -416,9 +438,11 @@ class ModelGateway:
             "duration_ms": duration, "ok": ok, "error": error,
             "prompt_sha256": sha256_text(prompt),
             "response_sha256": sha256_text(response) if response else None,
-            "prompt": prompt, "response_raw": response,
+            "prompt": "[REDACTED]" if redact else prompt,
+            "response_raw": "[REDACTED]" if (redact and response is not None) else response,
         }
         day = started.strftime("%Y%m%d")
+        self._prune_old_logs(day)
         with (self.log_dir / f"{day}.jsonl").open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
         return {k: rec[k] for k in ("call_id", "gateway", "model", "started_at",

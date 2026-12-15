@@ -129,5 +129,31 @@ class TestChannelSelection(unittest.TestCase):
             self.assertEqual(gwmod.detect_kind(), "fake")
 
 
+    def test_log_redaction_and_retention_pruning(self):
+        with tempfile.TemporaryDirectory() as td:
+            old_file = Path(td) / "20200101.jsonl"
+            old_file.write_text("{}\n", encoding="utf-8")
+            old_ts = 1577836800  # 2020-01-01
+            os.utime(old_file, (old_ts, old_ts))
+            gwmod._last_log_prune_day = ""
+            with mock.patch.dict(os.environ, {"OC_LOG_REDACT_BODY": "1", "OC_LOG_RETENTION_DAYS": "30"}):
+                gw = ModelGateway("fake", log_dir=Path(td))
+                rec = gw.complete("redact_test", "秘密系统提示", "敏感订单台账", task_id="T-REDACT")
+            self.assertFalse(old_file.exists())
+            logfile = next(Path(td).glob("*.jsonl"))
+            entry = json.loads(logfile.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertEqual(entry["prompt"], "[REDACTED]")
+            self.assertEqual(entry["response_raw"], "[REDACTED]")
+            self.assertEqual(len(rec["prompt_sha256"]), 64)
+
+    def test_cloud_circuit_breaker_recovers_after_cooldown(self):
+        gwmod._cloud_403_tripped_until = 0.0
+        self.assertFalse(gwmod._is_cloud_tripped())
+        gwmod._cloud_403_tripped_until = gwmod.time.monotonic() + 60.0
+        self.assertTrue(gwmod._is_cloud_tripped())
+        gwmod._cloud_403_tripped_until = gwmod.time.monotonic() - 1.0
+        self.assertFalse(gwmod._is_cloud_tripped())
+
+
 if __name__ == "__main__":
     unittest.main()

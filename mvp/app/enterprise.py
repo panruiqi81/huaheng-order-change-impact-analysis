@@ -1,8 +1,10 @@
 """One installation per company. Serialize edits, retain historical snapshots."""
 
+from contextlib import contextmanager
 import hashlib
 import os
 import secrets
+import threading
 from datetime import datetime, timezone
 from io import BytesIO
 from zipfile import ZipFile
@@ -12,6 +14,11 @@ from psycopg.types.json import Jsonb
 from fastapi import HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
+
+try:
+    from psycopg_pool import ConnectionPool
+except ImportError:  # pragma: no cover - fallback when psycopg_pool is absent
+    ConnectionPool = None
 
 from .workspace_service import build_snapshot_from_tables, oc_evaluate
 
@@ -24,9 +31,59 @@ EMPTY = dict(
     versions={},
 )
 
+_pool_lock = threading.Lock()
+_pool = None
+_pool_dsn = None
 
+
+def _get_pool():
+    global _pool, _pool_dsn
+    if ConnectionPool is None:
+        return None
+    dsn = os.environ["DATABASE_URL"]
+    with _pool_lock:
+        if _pool is not None and _pool_dsn != dsn:
+            try:
+                _pool.close()
+            except Exception:
+                pass
+            _pool = None
+        if _pool is None:
+            min_size = max(1, int(os.environ.get("OC_DB_POOL_MIN", "1")))
+            max_size = max(min_size, int(os.environ.get("OC_DB_POOL_MAX", "10")))
+            _pool = ConnectionPool(
+                dsn,
+                min_size=min_size,
+                max_size=max_size,
+                timeout=10,
+                kwargs={"connect_timeout": 5},
+                open=True,
+            )
+            _pool_dsn = dsn
+        return _pool
+
+
+def close_pool():
+    global _pool, _pool_dsn
+    with _pool_lock:
+        if _pool is not None:
+            try:
+                _pool.close()
+            finally:
+                _pool = None
+                _pool_dsn = None
+
+
+@contextmanager
 def db():
-    return psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5)
+    pool = _get_pool()
+    if pool is not None:
+        with pool.connection() as c:
+            with c.transaction():
+                yield c
+    else:
+        with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5) as c:
+            yield c
 
 
 def digest(text):
@@ -37,6 +94,19 @@ def password_hash(password, salt):
     return hashlib.scrypt(
         password.encode(), salt=salt.encode(), n=32768, r=8, p=1, maxmem=67108864
     ).hex()
+
+
+def _validate_password(password):
+    if not isinstance(password, str) or not 12 <= len(password) <= 256:
+        raise HTTPException(422, "密码须为 12 至 256 个字符")
+
+
+def _client_ip(request: Request) -> str:
+    if os.getenv("OC_TRUST_PROXY") == "1":
+        xff = request.headers.get("x-forwarded-for", "").strip()
+        if xff:
+            return xff.split(",")[0].strip()[:64]
+    return (request.client.host if request.client else "unknown")[:64]
 
 
 def audit(c, actor, action, detail):
@@ -75,6 +145,14 @@ def setup():
           UNIQUE (oid,version,stage));
         CREATE TABLE IF NOT EXISTS journal(
           seq bigserial PRIMARY KEY, actor text, action text, detail text, at timestamptz DEFAULT now());
+        CREATE INDEX IF NOT EXISTS idx_journal_actor_action_at
+          ON journal(actor, action, at DESC);
+        CREATE INDEX IF NOT EXISTS idx_journal_action_detail_at
+          ON journal(action, detail, at DESC);
+        CREATE INDEX IF NOT EXISTS idx_sessions_expires
+          ON sessions(expires);
+        CREATE INDEX IF NOT EXISTS idx_decisions_oid_seq
+          ON decisions(oid, seq DESC);
         CREATE OR REPLACE FUNCTION deny_change() RETURNS trigger LANGUAGE plpgsql AS
         $$ BEGIN RAISE EXCEPTION 'append only'; END; $$;
         """)
@@ -224,6 +302,10 @@ def install(app):
     if enabled:
         setup()
 
+    @app.on_event("shutdown")
+    def _shutdown_pool():
+        close_pool()
+
     @app.get("/api/mode")
     def mode():
         return {"enterprise": enabled}
@@ -261,16 +343,22 @@ def install(app):
         return response
 
     @app.post("/api/login")
-    def login(body: dict, response: Response):
+    def login(request: Request, body: dict, response: Response):
         name = str(body.get("name", "")).strip()[:60]
+        ip = _client_ip(request)
         token = secrets.token_urlsafe(32)
         with db() as c:
-            count = c.execute(
+            pair_count = c.execute(
                 """SELECT count(*) FROM journal WHERE actor=%s AND action='登录失败'
-                                 AND at>now()-interval '5 minutes'""",
-                (name,),
+                                 AND detail=%s AND at>now()-interval '5 minutes'""",
+                (name, ip),
             ).fetchone()[0]
-            if count >= 8:
+            ip_count = c.execute(
+                """SELECT count(*) FROM journal WHERE action='登录失败'
+                                 AND detail=%s AND at>now()-interval '5 minutes'""",
+                (ip,),
+            ).fetchone()[0]
+            if pair_count >= 8 or ip_count >= 20:
                 raise HTTPException(429, "请稍后再试")
             row = c.execute(
                 "SELECT salt,verifier FROM staff WHERE name=%s AND active", (name,)
@@ -279,14 +367,14 @@ def install(app):
                 str(body.get("password", ""))[:257], row[0] if row else "missing"
             )
             if not row or not secrets.compare_digest(check, row[1]):
-                audit(c, name, "登录失败", "")
+                audit(c, name, "登录失败", ip)
                 return JSONResponse({"detail": "登录失败"}, 401)
             c.execute("DELETE FROM sessions WHERE expires<=now()")
             c.execute(
                 "INSERT INTO sessions VALUES (%s,%s,now()+interval '8 hours')",
                 (digest(token), name),
             )
-            audit(c, name, "登录", "")
+            audit(c, name, "登录", ip)
         response.set_cookie(
             "oc", token, max_age=28800, httponly=True, secure=True, samesite="strict"
         )
@@ -294,30 +382,46 @@ def install(app):
 
     @app.post("/api/logout")
     def logout(request: Request, response: Response):
+        tok = request.cookies.get("oc", "")
         with db() as c:
-            c.execute(
-                "DELETE FROM sessions WHERE token=%s", (digest(request.cookies["oc"]),)
-            )
+            if tok:
+                c.execute("DELETE FROM sessions WHERE token=%s", (digest(tok),))
             audit(c, request.state.user[0], "退出", "")
         response.delete_cookie("oc")
         return {"ok": True}
 
     @app.get("/api/team/state")
-    def state(request: Request):
+    def state(
+        request: Request,
+        records_limit: int = 500,
+        records_before_seq: int | None = None,
+    ):
         actor, role = request.state.user
+        limit = max(1, min(int(records_limit), 2000))
         with db() as c:
             c.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
             rev, data = latest(c)
+            if records_before_seq is not None:
+                rows = c.execute(
+                    "SELECT seq,data FROM decisions WHERE seq<%s ORDER BY seq DESC LIMIT %s",
+                    (records_before_seq, limit + 1),
+                ).fetchall()
+            else:
+                rows = c.execute(
+                    "SELECT seq,data FROM decisions ORDER BY seq DESC LIMIT %s",
+                    (limit + 1,),
+                ).fetchall()
+            has_more = len(rows) > limit
+            rows = rows[:limit]
             out = dict(
                 **data,
                 rev=rev,
                 actor=actor,
                 role=role,
                 dept=LABEL[role],
-                records=[
-                    r[0]
-                    for r in c.execute("SELECT data FROM decisions ORDER BY seq DESC")
-                ],
+                records=[r[1] for r in rows],
+                has_more_records=has_more,
+                next_before_seq=rows[-1][0] if (has_more and rows) else None,
             )
             if role == "admin":
                 out["staff"] = c.execute(
@@ -328,6 +432,35 @@ def install(app):
                 ).fetchall()
             return out
 
+    @app.get("/api/team/decisions")
+    def list_decisions(
+        order_id: str | None = None,
+        limit: int = 100,
+        before_seq: int | None = None,
+    ):
+        lim = max(1, min(int(limit), 500))
+        with db() as c:
+            clauses, params = [], []
+            if order_id:
+                clauses.append("oid=%s")
+                params.append(order_id.strip())
+            if before_seq is not None:
+                clauses.append("seq<%s")
+                params.append(before_seq)
+            where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+            params.append(lim + 1)
+            rows = c.execute(
+                f"SELECT seq,data FROM decisions {where} ORDER BY seq DESC LIMIT %s",
+                tuple(params),
+            ).fetchall()
+            has_more = len(rows) > lim
+            rows = rows[:lim]
+            return {
+                "records": [r[1] for r in rows],
+                "has_more": has_more,
+                "next_before_seq": rows[-1][0] if (has_more and rows) else None,
+            }
+
     @app.post("/api/team/staff")
     def manage(request: Request, body: dict):
         actor, role = request.state.user
@@ -335,21 +468,68 @@ def install(app):
             raise HTTPException(403, "需要管理员权限")
         name = str(body.get("name", "")).strip()
         with db() as c:
-            if name == actor:
-                raise HTTPException(409, "不能停用本账号")
             if body.get("disable"):
+                if name == actor:
+                    raise HTTPException(409, "不能停用本账号")
                 if not c.execute(
                     "UPDATE staff SET active=false WHERE name=%s", (name,)
                 ).rowcount:
                     raise HTTPException(404, "账号不存在")
                 c.execute("DELETE FROM sessions WHERE name=%s", (name,))
                 audit(c, actor, "停用账号", name)
+            elif body.get("enable"):
+                if not c.execute(
+                    "UPDATE staff SET active=true WHERE name=%s", (name,)
+                ).rowcount:
+                    raise HTTPException(404, "账号不存在")
+                audit(c, actor, "启用账号", name)
+            elif body.get("reset_password"):
+                new_pw = str(body.get("password", ""))
+                _validate_password(new_pw)
+                salt = secrets.token_hex(16)
+                if not c.execute(
+                    "UPDATE staff SET salt=%s, verifier=%s WHERE name=%s",
+                    (salt, password_hash(new_pw, salt), name),
+                ).rowcount:
+                    raise HTTPException(404, "账号不存在")
+                c.execute("DELETE FROM sessions WHERE name=%s", (name,))
+                audit(c, actor, "重置密码", name)
             else:
+                if name == actor:
+                    raise HTTPException(409, "账号已存在")
                 try:
                     account(c, name, body.get("role"), str(body.get("password", "")))
                 except psycopg.errors.UniqueViolation:
                     raise HTTPException(409, "账号已存在")
                 audit(c, actor, "创建账号", name + " " + body["role"])
+        return {"ok": True}
+
+    @app.post("/api/team/password")
+    def change_password(request: Request, body: dict):
+        actor, _ = request.state.user
+        old_pw = str(body.get("old_password", ""))
+        new_pw = str(body.get("new_password", ""))
+        _validate_password(new_pw)
+        if old_pw == new_pw:
+            raise HTTPException(422, "新密码不能与原密码相同")
+        cur_tok = digest(request.cookies.get("oc", ""))
+        with db() as c:
+            row = c.execute(
+                "SELECT salt,verifier FROM staff WHERE name=%s AND active", (actor,)
+            ).fetchone()
+            if not row or not secrets.compare_digest(
+                password_hash(old_pw[:257], row[0]), row[1]
+            ):
+                raise HTTPException(401, "原密码不正确")
+            salt = secrets.token_hex(16)
+            c.execute(
+                "UPDATE staff SET salt=%s, verifier=%s WHERE name=%s",
+                (salt, password_hash(new_pw, salt), actor),
+            )
+            c.execute(
+                "DELETE FROM sessions WHERE name=%s AND token<>%s", (actor, cur_tok)
+            )
+            audit(c, actor, "修改密码", "")
         return {"ok": True}
 
     @app.post("/api/team/save")

@@ -516,8 +516,9 @@ def ask_workspace_assistant(payload: dict, gateway: ModelGateway | None) -> dict
     else:
         snap = build_snapshot_from_tables(tables, payload.get("errors"))
         target_oid = order_id if order_id in all_orders else all_orders[0]
+        prioritized_orders = [target_oid] + [o for o in all_orders if o != target_oid][:7]
         digests = []
-        for oid in all_orders[:8]:
+        for oid in prioritized_orders:
             ev = oc_evaluate(snap, oid)
             if oid == target_oid:
                 target_rr = ev
@@ -559,10 +560,11 @@ def ask_workspace_assistant(payload: dict, gateway: ModelGateway | None) -> dict
         answer_text = rec["text"].strip()
         if target_rr is not None:
             bad_ans, last_sc = _has_shortfall_contradiction(answer_text, target_rr)
+            redline_hits = forbidden_hits(answer_text)
             computed = _capacity_answer(question, target_rr)
             if computed is not None:
                 answer_text = f"订单 {target_oid} · {computed}"
-            elif bad_ans and last_sc.get("gap"):
+            elif bad_ans or redline_hits:
                 cap_chk = target_rr.get("capacity_check") or {}
                 reg_cap = cap_chk.get("confirmed_capacity") or 0
                 stock = cap_chk.get("usable_inventory") or 0
@@ -570,12 +572,18 @@ def ask_workspace_assistant(payload: dict, gateway: ModelGateway | None) -> dict
                 demand = last_sc.get("qty") if last_sc.get("qty") is not None else last_sc.get("demand", 0)
                 gap = last_sc.get("gap") or 0
                 ver_name = last_sc.get("version", "新版本")
-                answer_text = (
-                    f"根据订单 {order_id or all_orders[0]} 的当前台账核算：按 {ver_name} 需求 {demand} 件测算，"
-                    f"当前已确认常规产能为 {reg_cap} 件、合格可用库存为 {stock} 件，合计已确认供给仅 {supply} 件，"
-                    f"仍存在 {gap} 件净缺口（待批加班未获批前不能计入可用产能）。因此目前暂不能直接承诺按新交期全量交付，"
-                    "建议向客户同步当前已确认排产进展，待内部完成产能与变更单会签后再正式答复。"
-                )
+                if gap > 0:
+                    answer_text = (
+                        f"根据订单 {target_oid} 的当前台账核算：按 {ver_name} 需求 {demand} 件测算，"
+                        f"当前已确认常规产能为 {reg_cap} 件、合格可用库存为 {stock} 件，合计已确认供给仅 {supply} 件，"
+                        f"仍存在 {gap} 件净缺口（待批加班未获批前不能计入可用产能）。因此目前暂不能直接承诺按新交期全量交付，"
+                        "建议向客户同步当前已确认排产进展，待内部完成产能与变更单会签后再正式答复。"
+                    )
+                else:
+                    fb = _fallback_texts(target_oid, target_rr)
+                    answer_text = f"根据订单 {target_oid} 的当前台账核算：{fb['summary']} 交期与放行决定均须以内部正式会签结果为准。"
+        elif forbidden_hits(answer_text):
+            answer_text = "当前录入的订单与台账数据不足以做出交期承诺或放行决定，请以内部正式核算与会签结果为准。"
         record_call(call_info)
         return {
             "question": question,
