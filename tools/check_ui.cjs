@@ -1,0 +1,30 @@
+// From repository root after npm install --no-save jsdom@26
+const {JSDOM}=require('jsdom'),fs=require('fs'),assert=require('node:assert/strict');
+const read=n=>fs.readFileSync('mvp/static/'+n,'utf8');
+const sleep=()=>new Promise(r=>setTimeout(r,20));
+(async()=>{
+const w=new JSDOM(read('index.html'),{runScripts:'dangerously',url:'https://panruiqi81.github.io/test/'}).window;
+const $=id=>w.document.getElementById(id);
+const app=()=>w.App;
+w.fetch=async()=>{throw Error("Offline")};
+w.confirm=()=>true;
+w.alert=msg=>console.log(msg);
+w.localStorage.setItem('oc_clean_meta_v3',JSON.stringify({legacy:{customer:'客户'}}));
+w.eval(read('engine.js'));w.eval(read('app.js'));await sleep();
+assert.equal($('authGate').hidden,true,$('loginInfo').textContent);
+app().loadSampleData();await sleep();
+assert.equal($('navOrderCount').textContent,'3');
+assert.match($('syncText').textContent,/沙盒/);
+app().setSubtab('qa');$('qaInput').value='库存产能缺口';await app().submitQuestion();
+assert.match($('qaHistoryBox').textContent,/本地规则/);
+app().setSubtab('confirm');$('cfmUser').value='销售';$('cfmNote').value='重新核对';
+await app().submitConfirm('reject');
+assert.equal($('navRecordCount').textContent,'1');
+assert.equal(w.localStorage.getItem('oc_workspace_v4'),null);
+assert.match(w.localStorage.getItem('oc_clean_meta_v3'),/客户/);
+app().pickOrder('SO-2026-02');app().setSubtab('confirm');
+assert(w.document.querySelector('[onclick*="submitConfirm"]').disabled);
+app().go('ledger');assert.equal($('cnt-erp').textContent,'5');
+app().go('orders');console.log('PASS sandbox, legacy data, KPI, offline QA, rejection, hard stop, ledger');
+w.close();
+})().catch(e=>{console.error(e);process.exit(1)});

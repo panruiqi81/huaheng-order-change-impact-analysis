@@ -14,3 +14,11 @@ prototype/out/
 Thumbs.db
 .idea/
 .vscode/
+
+# Private deployment state
+.env
+.env.*
+backups/
+dist/
+*.dump
+node_modules/

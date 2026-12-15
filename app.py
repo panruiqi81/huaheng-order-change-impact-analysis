@@ -8,7 +8,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 BUNDLE = ROOT / "app_bundle.zip"
 
-if BUNDLE.is_file():
+if BUNDLE.is_file() and not (ROOT / "mvp" / "app" / "main.py").is_file():
     with zipfile.ZipFile(BUNDLE, "r") as zf:
         zf.extractall(ROOT)
 
@@ -19,6 +19,7 @@ if str(MVP_DIR) not in sys.path:
 
 # 启用 Gradio 根挂载兼容模式，由显式路由提供 /index.html 等静态文件，根路径 "/" 交由 Gradio 6 处理
 os.environ["OC_MOUNT_GRADIO"] = "1"
+os.environ["OC_PUBLIC_DEMO"] = "1"
 
 import uvicorn
 from app.main import app as fastapi_app

@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 import os
+import json
+from fastapi.responses import StreamingResponse
 import threading
 from typing import Any
 
@@ -98,6 +100,7 @@ def health():
     return {
         "status": "ok",
         "mvp_version": MVP_VERSION,
+        "verified_stream": True,
         "prompt_version": PROMPT_VERSION,
         "rules_version": RULES_VERSION,
         "gateway": gw.kind if gw else None,
@@ -145,6 +148,21 @@ def workspace_ask(req: WorkspaceAskRequest):
         return ask_workspace_assistant(req.model_dump(), get_gateway())
     except WorkspaceValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/workspace/ask-stream")
+def verified_stream(req: WorkspaceAskRequest):
+    # Only release text after the original numeric and business checks have run.
+    result = workspace_ask(req)
+    text = result.pop("answer", "")
+
+    def events():
+        for i in range(0, len(text), 32):
+            yield json.dumps({"part": text[i:i + 32]}, ensure_ascii=False) + "\n"
+        yield json.dumps({"done": result}, ensure_ascii=False) + "\n"
+
+    return StreamingResponse(events(), media_type="application/x-ndjson",
+                             headers={"X-Accel-Buffering": "no"})
 
 
 @app.post("/api/workspace/confirm")
@@ -221,6 +239,35 @@ def review(req: ReviewRequest):
         return _store.review(req.task_id, req.reviewer, req.decision, req.note)
     except ReviewError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+if os.environ.get("OC_ENTERPRISE") == "1":
+    from .enterprise import install
+    install(app)
+else:
+    @app.get("/api/mode")
+    def public_mode():
+        return {"enterprise": False}
+
+    @app.get("/readyz")
+    def ready():
+        return {"status": "ready", "enterprise": False}
+
+    from fastapi.middleware.cors import CORSMiddleware
+    app.add_middleware(
+        CORSMiddleware, allow_origins=["https://panruiqi81.github.io"],
+        allow_methods=["POST", "GET"], allow_headers=["Content-Type", "X-OC"]
+    )
+    if os.getenv("OC_PUBLIC_DEMO") == "1":
+        from fastapi.responses import JSONResponse
+
+        @app.middleware("http")
+        async def limit_demo(request, call_next):
+            if request.url.path.startswith("/api/") and request.url.path not in {
+                "/api/health", "/api/mode", "/api/workspace/analyze", "/api/workspace/ask", "/api/workspace/ask-stream",
+            }:
+                return JSONResponse({"detail": "演示站仅支持核算和问答"}, 403)
+            return await call_next(request)
 
 
 if os.environ.get("OC_MOUNT_GRADIO") != "1":

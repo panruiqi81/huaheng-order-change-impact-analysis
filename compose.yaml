@@ -1,0 +1,56 @@
+name: huaheng
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: huaheng
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run tools/init_env.py}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "huaheng"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      OC_ENTERPRISE: "1"
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD}@db/huaheng
+      OC_ADMIN_PASSWORD: ${OC_ADMIN_PASSWORD:?run tools/init_env.py}
+      MODELSCOPE_SDK_TOKEN: ${MODELSCOPE_SDK_TOKEN:-}
+      OC_MODEL_TIMEOUT: "35"
+    depends_on:
+      db: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:7860:7860"
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request;urllib.request.urlopen('http://localhost:7860/readyz',timeout=4)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${DB_PASSWORD}
+    depends_on:
+      db: {condition: service_healthy}
+    volumes:
+      - ./backups:/backup
+    entrypoint: ["/bin/sh","-ec"]
+    command:
+      - |
+        umask 077
+        while true; do
+          f=/backup/huaheng-$$(date -u +%Y%m%d-%H%M%S).dump
+          pg_dump -h db -U postgres -Fc --exclude-table-data=sessions -f "$$f.tmp" huaheng
+          pg_restore -l "$$f.tmp" >/dev/null
+          mv "$$f.tmp" "$$f"
+          find /backup -name 'huaheng-*.dump' -mtime +14 -delete
+          sleep 86400
+        done
+volumes:
+  pgdata:

@@ -229,29 +229,197 @@
     } catch (_) {}
   }
 
-  function saveTables() {
+  const byId = id => document.getElementById(id);
+  const team = {enabled:false, rev:0, versions:{}, busy:false};
+  let sample = false, listPage = 0, confirmedCopy;
+  const localKey = "oc_workspace_v4";
+  const snapshot = () => JSON.stringify({tables:state.tables,orderMeta:state.orderMeta,
+    records:state.records,versions:team.versions,rev:team.rev});
+  function restore(data) {
+    Object.assign(state, {tables:data.tables,orderMeta:data.orderMeta,records:data.records,
+      editedDrafts:{},editedReplies:{},llmSummaries:{},qaHistory:{},importErrors:[],callLogs:[]});
+    team.rev=data.rev;
+    team.versions=data.versions;
+    confirmedCopy=snapshot();
+  }
+  async function request(path, body, binary=false) {
+    const res=await fetch('./api/'+path, {method:body===undefined?'GET':'POST',
+      headers:{'X-OC':'1','Content-Type':binary?'application/octet-stream':'application/json'},
+      signal:AbortSignal.timeout(18000),cache:'no-store',body:binary?body:JSON.stringify(body)});
+    const value=await res.json().catch(()=>null);
+    if (!res.ok || !value) throw Error(value?.detail || '服务不可用，请刷新核对');
+    return value;
+  }
+  function message(text) { byId('syncText').textContent=text; }
+  function environment() {
+    const logo=state.settings.logo;
+    if(typeof logo==='string'&&/^data:image\/(png|jpeg);base64,/.test(logo)){
+      const img=new Image();img.src=logo;img.alt="企业标志";img.style.cssText="width:32px;height:32px;object-fit:contain";
+      document.querySelector('.logo-icon').replaceChildren(img);
+    }
+    message(sample?'沙盒 · 关闭后丢弃示例更改':team.enabled?
+      '企业库 · '+team.actor+' / '+team.dept+' · R'+team.rev:'本机工作区 · 仅此浏览器可见，请定期导出');
+    byId('exitSample').hidden=!sample;
+    byId('logoutBtn').hidden=!team.enabled;
+    byId('staffPanel').hidden=sample||team.role!=='admin';
+    document.querySelectorAll('[onclick="App.clearAllData()"]').forEach(b=>b.hidden=team.enabled&&!sample&&team.role!=='admin');
+  }
+  async function start() {
+    const gate=byId('authGate');
     try {
-      localStorage.setItem(STORE_KEYS.TABLES, JSON.stringify(state.tables));
-      localStorage.setItem(STORE_KEYS.META, JSON.stringify(state.orderMeta));
-    } catch (_) {}
+      if (!location.hostname.endsWith('.github.io') && location.protocol!=='file:') {
+        const mode=await fetch('./api/mode',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+        if (mode.ok) team.enabled=(await mode.json()).enterprise===true;
+        else if(mode.status!==404) throw Error('服务暂未就绪');
+      }
+      if(team.enabled){
+        const data=await request('team/state');
+        Object.assign(team,{actor:data.actor,role:data.role,dept:data.dept});
+        restore(data);
+        if(data.staff){
+          byId('staffList').innerHTML=data.staff.map(([n,r,a])=>`<p>${esc(n)} · ${esc(r)} ${!a?'停用':n===team.actor?'当前账号':`<button class="btn btn-sm" data-name="${esc(n)}" onclick="App.disableStaff(this.dataset.name)">停用</button>`}</p>`).join('');
+          byId('journal').textContent=data.journal.map(r=>r.join('  ')).join('\n');
+        }
+        byId('csvInput').accept='.csv,.xlsx';
+      } else {
+        const stored=localStorage.getItem(localKey);
+        if(stored) {restore(JSON.parse(stored));confirmedCopy=stored;}
+        else { loadState();team.versions=Object.fromEntries(getOrderIds().map(id=>[id,0]));confirmedCopy=snapshot(); }
+      }
+      const settings=localStorage.getItem(STORE_KEYS.SETTINGS);
+      if(settings) state.settings=JSON.parse(settings);
+      gate.hidden=true;
+      document.querySelector('.layout').hidden=false;
+      finishInit();
+      environment();
+      updateService();
+    } catch(err) {
+      byId('loginInfo').textContent=err.message;
+      byId('loginFields').hidden=!team.enabled;
+      gate.hidden=false;
+    }
   }
-
-  function saveRecords() {
-    try { localStorage.setItem(STORE_KEYS.RECORDS, JSON.stringify(state.records)); } catch (_) {}
+  async function login(e) {
+    e.preventDefault();
+    try {await request('login',{name:byId('loginName').value,password:byId('loginPass').value});location.reload();}
+    catch(err){byId('loginInfo').textContent=err.message;}
   }
-
-  /* ---------------- 后端健康检查 ---------------- */
+  async function logout(){
+    try {await request('logout',{});location.reload();}catch(err){toast(err.message);}
+  }
+  async function manage(body){
+    try {await request('team/staff',body);location.reload();}catch(err){toast(err.message);}
+  }
+  async function updateService(){
+    byId('serviceBadge').textContent='正在检查智能服务…';
+    await checkBackendHealth();
+    byId('serviceBadge').textContent=byId('llmStatusTag').textContent.split('（')[0]+' · 重试';
+  }
+  function beforeWrite() {
+    if(team.busy){toast('正在保存，请稍候');return false;}
+    if(team.enabled&&!sample&&!['sales','plan','admin'].includes(team.role)){
+      toast('当前角色只可查看台账');return false;
+    }
+    return true;
+  }
+  function localSave(){
+    if(!sample){
+      const last=localStorage.getItem(localKey);
+      if(last && last!==confirmedCopy) throw Error('另一窗口已更新，请刷新后重试');
+      localStorage.setItem(localKey,snapshot());
+    }
+  }
+  async function saveTables(){
+    team.busy=true;
+    message('正在保存…');
+    try{
+      if(team.enabled&&!sample){
+        const res=await request('team/save',{rev:team.rev,tables:state.tables,orderMeta:state.orderMeta});
+        team.rev=res.rev;team.versions=res.versions;
+      }else{
+        team.rev++;
+        const old=JSON.parse(confirmedCopy);
+        const relevant=(t,m,id)=>{
+          const own=k=>t[k].filter(r=>r?.order_id===id);
+          const lines=new Set(own('mes').map(r=>r.line_id)), batches=new Set(own('wms').map(r=>r.batch_id));
+          return [own('erp'),own('mes'),own('wms'),t.cap.filter(r=>lines.has(r?.line_id)),t.qms.filter(r=>batches.has(r?.batch_id)),m[id]];
+        };
+        team.versions=Object.fromEntries(getOrderIds().map(id=>[id,
+          JSON.stringify(relevant(old.tables,old.orderMeta,id))===JSON.stringify(relevant(state.tables,state.orderMeta,id))?
+          old.versions[id]||team.rev:team.rev]));
+        localSave();
+      }
+      restore(JSON.parse(snapshot()));
+      listPage=Math.max(0,Math.floor(getOrderIds().indexOf(state.selectedOrder)/12));
+      environment();
+      return true;
+    }catch(e){
+      restore(JSON.parse(confirmedCopy));recompute();
+      message('未确认保存，请刷新核对 · '+e.message);
+      toast('未确认保存：'+e.message);return false;
+    }finally{team.busy=false;}
+  }
+  function enterSample(){
+    if(team.busy||sample)return;
+    if(!confirm('进入独立示例沙盒？不会改写原台账，退出后丢弃演示改动。'))return;
+    approvalFilter="all";state.statusFilter="ALL";
+    if(byId("orderSearchBox"))byId("orderSearchBox").value="";
+    sample=true;
+    state.records=[];team.rev=0;team.versions={};state.tables=emptyTables();state.orderMeta={};
+    confirmedCopy=snapshot();loadSampleData();
+  }
+  function historyFor(id){
+    return state.records.filter(r=>r.order_id===id&&r.version!=null&&r.version===team.versions[id]);
+  }
+  function timeline(id){
+    const history=historyFor(id);
+    const steps=['销售','计划','质检'];
+    return `<div class="track"><b>${sample?'模拟会签':team.enabled?'部门会签':'本机确认'} · R${team.versions[id]||0}</b>
+      ${team.enabled||sample?steps.map(s=>s+(history.some(r=>r.dept===s&&r.decision==='approve')?' ✓':'')).join(' → '):'仅记录在本机，不代表公司归档'}
+      ${history.map(r=>`<p>${esc(r.confirmed_at)} · ${esc(r.reviewer)} · ${r.decision==='reject'?'退回':'通过'} · ${esc(r.note)}</p>`).join('')}</div>`;
+  }
+  let approvalFilter="all",exportItems=[];
+  function exportFiltered(){
+    const rows=exportItems.map(x=>[x.orderId,x.meta.customer,x.meta.product,x.meta.line,x.rr.version_check?.latest_version,
+      x.rr.capacity_check?.scenarios?.at(-1)?.gap,STATUS_TEXT[x.rr.overall_status],team.versions[x.orderId]||0]);
+    if(!rows.length)return toast("无匹配订单");
+    downloadFile("筛选订单.csv",["订单,客户,产品,产线,最新版本,缺口,核对状态,数据版本",...rows.map(r=>r.map(v=>'"'+csvCell(v).replaceAll('"','""')+'"').join(','))].join("\r\n"));
+  }
+  function dashboard(items){
+    const rows=items.map(x=>x.rr.capacity_check).filter(Boolean);
+    const gap=rows.reduce((n,c)=>n+(c.scenarios?.at(-1)?.gap||0),0);
+    const waiting=items.filter(x=>!getLatestRecord(x.orderId)).length;
+    const today=state.tables.erp.filter(r=>r?.entered_at?.startsWith(todayDateStr()));
+    const changes=Array.from({length:7},(_,i)=>{
+      const day=new Date();day.setDate(day.getDate()-6+i);
+      const label=day.toLocaleDateString('sv-SE');
+      return [label,state.tables.erp.filter(r=>r?.entered_at?.startsWith(label)).length];
+    });
+    const max=Math.max(1,...changes.map(r=>r[1]));
+    const capacity=rows.map(c=>{
+      const s=c.scenarios?.at(-1);
+      const rate=c.confirmed_capacity&&s?Math.max(0,Math.round(100*(s.qty-c.usable_inventory)/c.confirmed_capacity)):null;
+      return Number.isFinite(rate)?rate:null;
+    }).filter(x=>x!==null);
+    return `<section class="pulse">
+      <div><small>今日录入订单</small><strong>${new Set(today.map(r=>r.order_id)).size}</strong></div>
+      <div><small>待完成会签</small><strong>${waiting}</strong></div>
+      <div title="逐单最新版本缺口之和，不做跨订单产能分配"><small>已知缺口合计（件）</small><strong>${rows.some(c=>c.scenarios?.at(-1)?.gap!=null)?fmtNum(gap):'—'}</strong></div>
+      <div title="单笔净需求与已确认产能之比，非车间整体利用率"><small>最高单笔负荷</small><strong>${capacity.length?Math.max(...capacity)+'%':'—'}</strong></div>
+      <div><small>近 7 日变更单</small><div class="spark">${changes.map(([d,n])=>`<i title="${d} · ${n} 条" style="height:${3+29*n/max}px"></i>`).join('')}</div></div></section>`;
+  }
   async function checkBackendHealth() {
     const tag = document.getElementById("llmStatusTag");
     const desc = document.getElementById("llmStatusDesc");
-    const bases = [".", "https://panruiqi81-huaheng-order-system.ms.show"];
+    const remote="https://panruiqi81-huaheng-order-system.ms.show";
+    const bases=team.enabled||location.origin===remote?["."]:location.hostname.endsWith(".github.io")?[remote]:[".",remote];
     for (const base of bases) {
       try {
-        const resp = await fetch(`${base}/api/health`);
+        const resp = await fetch(`${base}/api/health`,{signal:AbortSignal.timeout(4500)});
         if (!resp.ok) continue;
         const data = await resp.json();
-        if (data && data.status === "ok") {
-          state.apiBase = base;
+        if (data && data.status === "ok" && data.gateway && data.gateway !== "fake") {
+          state.apiBase = base;team.stream=data.verified_stream===true;
           state.backendHealth = {
             online: true,
             gateway: data.gateway,
@@ -278,7 +446,7 @@
       tag.textContent = `直连模式已启用 (${state.clientApi.model})`;
     } else {
       tag.className = "tag tag-MANUAL_REVIEW";
-      tag.textContent = "独立离线模式（可在下方配置接口密钥启用智能问答）";
+      tag.textContent = "本地规则问答（模型暂不可用，仍可核对与拟稿）";
     }
   }
 
@@ -472,7 +640,7 @@
 
   /* ---------------- 页面 1：订单核对主视图 ---------------- */
   function getLatestRecord(oid) {
-    return state.records.find((r) => r.order_id === oid) || null;
+    return historyFor(oid).find(r=>r.final!==false)||null;
   }
 
   function renderOrdersPage() {
@@ -490,7 +658,7 @@
           <div class="empty-actions">
             <button class="btn btn-primary" onclick="App.openNewOrderModal()">+ 新建订单</button>
             <button class="btn" onclick="App.go('ledger')">导入 CSV 表格</button>
-            <button class="btn" onclick="App.loadSampleData()">载入示例数据体验</button>
+            <button class="btn" onclick="App.loadSampleData()">进入示例沙盒</button>
           </div>
         </div>
       `;
@@ -517,14 +685,22 @@
     const q = searchInputVal.trim().toLowerCase();
     const filtered = allItems.filter((item) => {
       if (state.statusFilter !== "ALL" && item.rr.overall_status !== state.statusFilter) return false;
+      const rec=getLatestRecord(item.orderId);
+      if(approvalFilter!=='all'&&(rec?.decision||'pending')!==approvalFilter)return false;
       if (!q) return true;
       return `${item.orderId} ${item.meta.customer} ${item.meta.product} ${item.meta.sku} ${item.meta.line}`.toLowerCase().includes(q);
     });
 
-    const cur = state.evaluations.get(state.selectedOrder) || filtered[0] || allItems[0];
+    exportItems=filtered;
+    listPage=Math.min(listPage,Math.max(0,Math.ceil(filtered.length/12)-1));
+    const pageItems=filtered.slice(listPage*12,listPage*12+12);
+    const cur=pageItems.find(r=>r.orderId===state.selectedOrder)||pageItems[0];
+    if(!cur) {state.selectedOrder=null;byId("btnPrintTop").style.display="none";}
+    else byId("btnPrintTop").style.display="inline-flex";
     if (cur && cur.orderId !== state.selectedOrder) state.selectedOrder = cur.orderId;
 
     rootEl.innerHTML = `
+      ${dashboard(allItems)}
       <div class="stats-row">
         ${statsCards.map((s) => `
           <div class="stat-box ${state.statusFilter === s.key ? "selected" : ""}" onclick="App.setFilter('${s.key}')">
@@ -539,12 +715,16 @@
           <div class="list-toolbar">
             <div class="list-toolbar-top">
               <span>订单列表 (${filtered.length})</span>
-              <button class="btn btn-sm" onclick="App.clearAllData()" title="清空列表重新录入">清空</button>
+              <button class="btn btn-sm" onclick="App.exportFiltered()">批量导出</button>
             </div>
-            <input type="text" class="input" id="orderSearchBox" value="${esc(searchInputVal)}" placeholder="搜索订单号 / 客户 / 产品…" oninput="App.onSearchOrders(this.value)">
+            <select aria-label="会签状态" class="input" style="margin-bottom:8px" onchange="App.approval(this.value)">
+              ${Object.entries({all:'全部会签状态',pending:'待完成',approve:'已确认',reject:'已退回'}).map(([key,name])=>`<option value="${key}" ${approvalFilter===key?'selected':''}>${name}</option>`).join('')}
+            </select>
+            <input type="search" class="input" id="orderSearchBox" value="${esc(searchInputVal)}" placeholder="搜索订单号 / 客户 / 产品…" oninput="App.onSearchOrders(this.value)">
           </div>
           <div class="order-items" id="orderItemsWrap">
-            ${renderOrderListItems(filtered)}
+            ${renderOrderListItems(pageItems)}
+            ${filtered.length>12?`<div class="track"><button class="btn btn-sm" onclick="App.page(-1)" ${listPage?'':'disabled'}>上页</button> ${listPage+1} / ${Math.ceil(filtered.length/12)} <button class="btn btn-sm" onclick="App.page(1)" ${(listPage+1)*12>=filtered.length?'disabled':''}>下页</button></div>`:''}
           </div>
         </div>
 
@@ -570,7 +750,7 @@
         ? `<span class="mini-tag ${rec.decision === "approve" ? "mt-done" : "mt-back"}">${rec.decision === "approve" ? "已确认" : "已退回"}</span>`
         : `<span class="mini-tag mt-wait">待确认</span>`;
       return `
-        <div class="order-item ${item.orderId === state.selectedOrder ? "active" : ""}" onclick="App.pickOrder('${esc(item.orderId)}')">
+        <div class="order-item ${item.orderId === state.selectedOrder ? "active" : ""}" data-id="${esc(item.orderId)}" onclick="App.pickOrder(this.dataset.id)">
           <div class="oi-head">
             <span class="oi-id code-font">${esc(item.orderId)}</span>
             <span class="tag tag-${esc(st)}">${esc(STATUS_TEXT[st] || st)}</span>
@@ -586,18 +766,14 @@
   }
 
   function onSearchOrders(val) {
-    const q = (val || "").trim().toLowerCase();
-    const filtered = Array.from(state.evaluations.values()).filter((item) => {
-      if (state.statusFilter !== "ALL" && item.rr.overall_status !== state.statusFilter) return false;
-      if (!q) return true;
-      return `${item.orderId} ${item.meta.customer} ${item.meta.product} ${item.meta.sku} ${item.meta.line}`.toLowerCase().includes(q);
-    });
-    const wrap = document.getElementById("orderItemsWrap");
-    if (wrap) wrap.innerHTML = renderOrderListItems(filtered);
+    listPage=0;
+    renderOrdersPage();
+    const input=byId('orderSearchBox');
+    if(input){input.focus();input.setSelectionRange(val.length,val.length);}
   }
 
   function setFilter(key) {
-    state.statusFilter = state.statusFilter === key && key !== "ALL" ? "ALL" : key;
+    listPage=0; state.statusFilter = state.statusFilter === key && key !== "ALL" ? "ALL" : key;
     renderOrdersPage();
   }
 
@@ -651,7 +827,7 @@
               ${rec ? `<span class="mini-tag ${rec.decision === "approve" ? "mt-done" : "mt-back"}">${rec.decision === "approve" ? `已由 ${esc(rec.reviewer)} 确认` : `已由 ${esc(rec.reviewer)} 退回`}</span>` : ""}
             </div>
             <div style="display:flex;gap:8px">
-              <button class="btn btn-sm" onclick="App.deleteOrder('${esc(orderId)}')">删除订单</button>
+              <button class="btn btn-sm" data-id="${esc(orderId)}" onclick="App.deleteOrder(this.dataset.id)">删除订单</button>
               <button class="btn btn-sm btn-primary" onclick="App.printSheet()">打印确认单</button>
             </div>
           </div>
@@ -1011,7 +1187,7 @@
       <div class="card">
         <div class="card-header">
           <span class="card-title">订单业务问答助手</span>
-          <span style="font-size:12.5px;color:var(--text-muted)">基于当前订单与台账数据实时解答</span>
+          <span style="font-size:12.5px;color:var(--text-muted)">依据：${esc(ev.orderId)} · R${team.versions[ev.orderId]||0} · 订单、排产、产能、库存与质检</span>
         </div>
         <div class="card-body">
           <div class="quick-chips">
@@ -1071,6 +1247,13 @@
     return { text, call: callRec };
   }
 
+  function orderRows(t,id){
+    const data={};
+    for(const k of ['erp','wms','mes'])data[k]=t[k].filter(r=>r?.order_id===id);
+    data.cap=t.cap.filter(r=>data.mes.some(m=>m.line_id===r?.line_id));
+    data.qms=t.qms.filter(r=>data.wms.some(m=>m.batch_id===r?.batch_id));
+    return [data];
+  }
   async function runSmartAnalysis() {
     const ev = state.evaluations.get(state.selectedOrder);
     if (!ev) return;
@@ -1080,14 +1263,17 @@
 
     try {
       const norm = normalizeTablesForEngine();
-      if (state.backendHealth.online) {
+      const [only]=orderRows(norm.tables,ev.orderId);
+      norm.tables=only;
+      if (state.backendHealth.online && (team.enabled || sample || confirm("将当前订单及相关台账发送至在线模型？请先脱敏。取消使用本地规则。"))) {
         const resp = await fetch(`${state.apiBase}/api/workspace/analyze`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+          method: "POST",signal:AbortSignal.timeout(45000),
+          headers: { "Content-Type": "application/json","X-OC":"1" },
           body: JSON.stringify({ order_id: ev.orderId, order_meta: ev.meta, tables: norm.tables, errors: norm.errors }),
         });
         const j = await resp.json().catch(() => ({}));
         if (!resp.ok) throw new Error(j.detail || `请求失败 (${resp.status})`);
+        if(state.evaluations.get(ev.orderId)!==ev)return;
         if (j.summary) state.llmSummaries[ev.orderId] = j.summary;
         if (j.customer_reply) state.editedReplies[ev.orderId] = j.customer_reply;
         if (Array.isArray(j.drafts)) {
@@ -1114,13 +1300,39 @@
         }
         toast("已生成智能解读与沟通草稿");
       } else {
-        toast("当前为离线单页环境，请先在“系统设置”中填写模型接口密钥");
+        toast("AI 暂不可用，已保留规则核算和标准沟通稿，请打开沟通草稿查看");
       }
     } catch (err) {
-      toast(`生成失败：${err.message}`, 4500);
+      state.backendHealth.online=false;
+      byId("serviceBadge").textContent="在线服务暂不可用 · 重试";
+      toast("在线生成失败，仍可使用标准沟通草稿",4500);
     } finally {
       renderOrdersPage();
     }
+  }
+
+  async function readAnswer(resp,ev) {
+    if(!team.stream||!resp.ok)return resp.json().catch(()=>({}));
+    let answer='',tail='',done;
+    const stream=resp.body.pipeThrough(new TextDecoderStream()).getReader();
+    const preview=document.createElement('p');
+    byId('qaHistoryBox')?.append(preview);
+    try {
+      while(true){
+        const chunk=await stream.read();
+        if(chunk.done)break;
+        const lines=(tail+chunk.value).split('\n');
+        tail=lines.pop();
+        for(const line of lines){
+          const event=JSON.parse(line);
+          if(event.part)answer+=event.part;
+          if(event.done)done=event.done;
+        }
+        if(state.evaluations.get(ev.orderId)===ev)preview.textContent=answer;
+      }
+      if(!done||!answer)throw Error('回答未完整接收');
+      return {...done,answer};
+    } finally {preview.remove();}
   }
 
   async function submitQuestion() {
@@ -1149,17 +1361,19 @@
 
     try {
       const norm = normalizeTablesForEngine();
+      const [only]=orderRows(norm.tables,ev.orderId);
+      norm.tables=only;
       let answer = "", modelName = "", duration = 0;
 
-      if (state.backendHealth.online) {
-        const resp = await fetch(`${state.apiBase}/api/workspace/ask`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+      if (state.backendHealth.online && (team.enabled || sample || confirm("将当前订单及相关台账发送至在线模型？请先脱敏。取消使用本地规则。"))) {
+        const resp = await fetch(`${state.apiBase}/api/workspace/${team.stream?"ask-stream":"ask"}`, {
+          method: "POST",signal:AbortSignal.timeout(45000),
+          headers: { "Content-Type": "application/json","X-OC":"1" },
           body: JSON.stringify({ question: raw, order_id: ev.orderId, order_meta: ev.meta, tables: norm.tables, errors: norm.errors }),
         });
-        const j = await resp.json().catch(() => ({}));
+        const j = await readAnswer(resp,ev);
         if (!resp.ok) throw new Error(j.detail || `请求失败 (${resp.status})`);
-        answer = j.answer;
+        answer = j.answer;if(!answer)throw Error("未收到回答");
         if (j.call) {
           modelName = j.call.model;
           duration = j.call.duration_ms;
@@ -1173,9 +1387,14 @@
         modelName = res.call.model;
         duration = res.call.duration_ms;
       } else {
-        throw new Error("未连接后端模型服务，请在“系统设置”中填写接口密钥");
+        modelName="本地规则 · 非模型回答";
+        answer=/运费|价格|承运|行情/.test(raw)?"台账未收录该信息，无法给出结论。":/客户|催问/.test(raw)?buildDefaultReply(ev.orderId,ev.rr,ev.meta):
+          /待办|确认事项|部门/.test(raw)?(ev.rr.pending||[]).map(p=>p.item).join("；")||"暂无待办":
+          /产能|缺口|库存|加班|版本/.test(raw)?buildCleanSummary(ev.orderId,ev.rr)+" 待批加班不计入已确认产能。":"本地规则只支持本单产能、版本、待办与回复查询。";
+
       }
 
+      if(state.evaluations.get(ev.orderId)!==ev)return;
       if (!state.qaHistory[ev.orderId]) state.qaHistory[ev.orderId] = [];
       state.qaHistory[ev.orderId].push({
         q: raw,
@@ -1186,6 +1405,11 @@
       });
       renderOrdersPage();
     } catch (err) {
+      if(state.backendHealth.online&&!state.clientApi.key&&state.evaluations.get(ev.orderId)===ev){
+        state.backendHealth.online=false;
+        byId("serviceBadge").textContent="本地规则问答 · 重试";
+        return submitQuestion();
+      }
       if (btn) { btn.disabled = false; btn.textContent = "发送提问"; }
       const box = document.getElementById("qaErrorTip");
       if (box) box.innerHTML = `<div class="soft-tip">${esc(err.message)}</div>`;
@@ -1195,7 +1419,7 @@
   /* ---- 子页 4：人工确认 ---- */
   function renderTabConfirm(ev) {
     const { orderId, rr, meta } = ev;
-    const isIncomplete = rr.overall_status === "MANUAL_REVIEW";
+    const isIncomplete = ["MANUAL_REVIEW","HARD_STOP"].includes(rr.overall_status);
     const hasPending = (rr.pending || []).length > 0 || rr.overall_status !== "OK";
     const risks = [];
     const rTip = checkDraftRisk(buildDefaultReply(orderId, rr, meta), hasPending);
@@ -1215,16 +1439,16 @@
         </div>
         <div class="card-body">
           ${isIncomplete ? `<div class="notice-bar nb-info"><span>当前订单关联的排产或库存质检信息尚未录齐，请先补充数据后再确认通过。</span></div>` : ""}
-          ${risks.length ? `<div class="notice-bar nb-warn"><span>${risks.map(esc).join("；")}</span></div>` : ""}
+          ${timeline(orderId)}${risks.length ? `<div class="notice-bar nb-warn"><span>${risks.map(esc).join("；")}</span></div>` : ""}
 
           <div class="form-2col" style="margin-bottom:14px">
             <div class="field">
               <label>确认人姓名 *</label>
-              <input type="text" class="input" id="cfmUser" value="${esc(state.settings.defaultUser || "")}" placeholder="请输入您的姓名">
+              <input type="text" class="input" id="cfmUser" ${team.enabled&&!sample?"readonly":""} value="${esc(sample?"演示人员":team.enabled?team.actor:state.settings.defaultUser || "")}" placeholder="请输入您的姓名">
             </div>
             <div class="field">
               <label>所属部门 / 岗位</label>
-              <input type="text" class="input" id="cfmDept" placeholder="例如：生产计划部 / 销售部">
+              <input type="text" class="input" id="cfmDept" ${team.enabled||sample?"readonly":""} value="${esc(sample?(['销售','计划','质检'][historyFor(orderId).length]||'已完成'):team.enabled?team.dept:"")}" placeholder="例如：生产计划部 / 销售部">
             </div>
             <div class="field" style="grid-column: 1 / -1">
               <label>确认意见 / 备注说明</label>
@@ -1233,7 +1457,7 @@
           </div>
 
           <div style="display:flex;gap:10px;flex-wrap:wrap">
-            <button class="btn btn-ok" ${isIncomplete || risks.length ? "disabled" : ""} onclick="App.submitConfirm('approve')">确认通过并归档</button>
+            <button class="btn btn-ok" ${isIncomplete || risks.length ? "disabled" : ""} onclick="App.submitConfirm('approve')">${sample?"模拟当前部门签字":team.enabled?"提交本部门会签":"本机确认"}</button>
             <button class="btn btn-danger-outline" onclick="App.submitConfirm('reject')">退回修改</button>
           </div>
         </div>
@@ -1269,33 +1493,37 @@
       confirmed_at: nowStr(),
     };
 
-    if (state.backendHealth.online) {
-      try {
-        await fetch(`${state.apiBase}/api/workspace/confirm`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-      } catch (_) {}
-    }
-
-    if (!state.settings.defaultUser) {
-      state.settings.defaultUser = reviewer;
-      try { localStorage.setItem(STORE_KEYS.SETTINGS, JSON.stringify(state.settings)); } catch (_) {}
-    }
-
-    state.records.unshift(payload);
-    saveRecords();
-    recompute();
-    toast(decision === "approve" ? `订单 ${ev.orderId} 已确认归档` : `订单 ${ev.orderId} 已标记退回修改`);
+    if(team.busy)return;
+    if(decision==='approve'&&document.querySelector('[onclick*="submitConfirm"][disabled]'))return toast("请先处理核对提示");
+    if(decision==='reject'&&!note)return toast('请填写退回原因');
+    if(decision==='approve'&&ev.rr.overall_status==='HARD_STOP')return toast('请先处理冻结批次');
+    team.busy=true;
+    try{
+      let record={...payload,version:team.versions[ev.orderId]||0,rev:team.rev,final:true};
+      if(sample){
+        if(getLatestRecord(ev.orderId))return toast('当前版本已处理，请修改台账后再提交');
+        record.final=decision==='reject'||historyFor(ev.orderId).length===2;
+      }
+      if(team.enabled&&!sample){
+        record=await request('team/confirm',record);
+        if(record.order_id!==ev.orderId||record.version!==team.versions[ev.orderId])throw Error('未收到匹配回执');
+      }
+      state.records.unshift(record);
+      if(!team.enabled||sample)localSave();
+      confirmedCopy=snapshot();recompute();
+      toast(sample?'仅在沙盒中模拟确认':!team.enabled?'已在本机记录，未上传':decision==='reject'?'已退回':record.final?'服务器已归档':'本部门已签，等待下一部门');
+    }catch(e){restore(JSON.parse(confirmedCopy));recompute();message('未确认归档 · '+e.message);toast(e.message);}
+    finally{team.busy=false;}
   }
 
-  function deleteOrder(oid) {
+  async function deleteOrder(oid) {
+    if(!beforeWrite())return;
+    if(!confirm("确认删除？请先导出所需数据。"))return;
     for (const k of ["erp", "mes", "wms"]) {
       state.tables[k] = (state.tables[k] || []).filter((r) => !r || r.order_id !== oid);
     }
     delete state.orderMeta[oid];
-    saveTables();
+    if(!await saveTables())return;
     recompute();
     toast(`已移除订单 ${oid}`);
   }
@@ -1362,19 +1590,22 @@
     renderLedgerPage();
   }
 
-  function clearImportErrors() {
+  async function clearImportErrors() {
+    if(!beforeWrite())return;
     for (const k of Object.keys(state.tables)) {
       state.tables[k] = (state.tables[k] || []).filter(Boolean);
     }
     state.importErrors = [];
-    saveTables();
+    if(!await saveTables())return;
     recompute();
     toast("已清理格式有误的记录行");
   }
 
-  function removeRow(idx) {
+  async function removeRow(idx) {
+    if(!beforeWrite())return;
+    if(!confirm("确认删除？请先导出所需数据。"))return;
     state.tables[state.activeTable].splice(idx, 1);
-    saveTables();
+    if(!await saveTables())return;
     recompute();
   }
 
@@ -1410,7 +1641,8 @@
     state.editingRowIdx = null;
   }
 
-  function saveRowModal() {
+  async function saveRowModal() {
+    if(!beforeWrite())return;
     const def = TABLE_DEFS[state.activeTable];
     const obj = state.editingRowIdx >= 0 ? { ...(state.tables[state.activeTable][state.editingRowIdx] || {}) } : {};
 
@@ -1435,7 +1667,7 @@
     else state.tables[state.activeTable].push(obj);
 
     closeRowModal();
-    saveTables();
+    if(!await saveTables())return;
     recompute();
     toast("数据已保存");
   }
@@ -1495,11 +1727,21 @@
   async function handleFiles(files) {
     if (!files || !files.length) return;
     const errs = [];
-    const loadedNames = [];
+    if(!beforeWrite())return;
+    const prior=team.rev;
+    const loadedNames = [], preview=[], staged={};
+    byId('csvInput').value='';
+    const keys={erp:['order_id','change_version'],mes:['order_id','schedule_id'],cap:['line_id','window_start','window_end'],wms:['order_id','batch_id','sku'],qms:['batch_id','record_version']};
 
-    for (const f of Array.from(files)) {
-      const txt = await readFileSmart(f);
-      const mat = parseCsv(txt);
+    for (const f of files) {
+      let mat;
+      try{
+        if(f.size>5000000)throw Error('文件过大，最多 5 MB');
+        if(/\.xlsx$/i.test(f.name)){
+          if(!team.enabled||sample)throw Error('本机模式请将 Excel 另存为 CSV');
+          mat=await request('team/excel',f,true);
+        }else mat=parseCsv(await readFileSmart(f));
+      }catch(e){errs.push(f.name+' '+e.message);continue;}
       if (!mat.length) { errs.push(`${f.name} 内容为空`); continue; }
 
       const rawHeaders = mat[0];
@@ -1518,6 +1760,8 @@
         continue;
       }
 
+      if(staged[tkey]||new Set(mappedHeaders).size!==mappedHeaders.length||mat.length<2){errs.push(f.name+' 重复表、重复列或空表');continue;}
+      const seen=new Set();
       const outRows = [];
       for (let i = 1; i < mat.length; i++) {
         const line = mat[i];
@@ -1549,15 +1793,22 @@
             obj[c.key] = v;
           }
         }
+        const key=JSON.stringify(keys[tkey].map(k=>obj[k]));
+        if(seen.has(key))errs.push(def.title+' 文件第 '+(i+1)+' 行业务主键重复');
+        seen.add(key);
         outRows.push(bad ? null : obj);
       }
 
-      state.tables[tkey] = outRows;
+      staged[tkey]=outRows;
+      preview.push(def.title+'：原 '+state.tables[tkey].length+' 行 → '+outRows.length+' 行\n'+mat.slice(1,3).map(row=>row.join(' · ').slice(0,110)).join('\n'));
       loadedNames.push(def.title);
     }
-
-    state.importErrors = errs;
-    saveTables();
+    if(errs.length){alert('整批未写入\n'+errs.slice(0,12).join('\n'));return;}
+    if(!loadedNames.length||prior!==team.rev||!beforeWrite())return toast('请重新导入');
+    if(!confirm('导入预览 · 替换以下整张表，其他表不变。请先备份。\n\n'+preview.join('\n\n')))return;
+    Object.assign(state.tables,staged);
+    state.importErrors=[];
+    if(!await saveTables())return;
     recompute();
     const inp = document.getElementById("csvInput");
     if (inp) inp.value = "";
@@ -1577,11 +1828,15 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  function csvCell(v) {
+    const text=String(v??'');
+    return /^[\s]*[=+@-]/.test(text)?"'"+text:text;
+  }
   function buildCsvString(def, rows) {
     const head = def.cols.map((c) => c.key).join(",");
     const lines = rows.filter(Boolean).map((r) =>
       def.cols.map((c) => {
-        const s = String(r[c.key] ?? "");
+        const s = csvCell(r[c.key]);
         return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
       }).join(",")
     );
@@ -1606,18 +1861,21 @@
     toast("已导出当前台账 CSV 文件");
   }
 
-  function loadSampleData() {
+  async function loadSampleData() {
+    if(!beforeWrite())return;
     state.tables = JSON.parse(JSON.stringify(SAMPLE_PACKAGE.tables));
     state.orderMeta = JSON.parse(JSON.stringify(SAMPLE_PACKAGE.meta));
     state.importErrors = [];
     state.selectedOrder = "SO-2026-01";
-    saveTables();
+    if(!await saveTables())return;
     recompute();
     go("orders");
     toast("已载入 3 笔示例订单数据");
   }
 
-  function clearAllData() {
+  async function clearAllData() {
+    if(!beforeWrite())return;
+    if(!confirm("确认删除？请先导出所需数据。"))return;
     state.tables = emptyTables();
     state.orderMeta = {};
     state.importErrors = [];
@@ -1625,7 +1883,7 @@
     state.editedDrafts = {};
     state.editedReplies = {};
     state.llmSummaries = {};
-    saveTables();
+    if(!await saveTables())return;
     recompute();
     toast("已清空全部订单与台账数据");
   }
@@ -1648,7 +1906,8 @@
     document.getElementById("newOrderModal").classList.remove("open");
   }
 
-  function submitNewOrder() {
+  async function submitNewOrder() {
+    if(!beforeWrite())return;
     const oid = document.getElementById("fmOrderId").value.trim();
     const customer = document.getElementById("fmCustomer").value.trim();
     const product = document.getElementById("fmProduct").value.trim();
@@ -1670,6 +1929,7 @@
     const qmsSigner = document.getElementById("fmQmsSigner").value.trim();
 
     if (!oid) { toast("请填写订单编号"); return; }
+    if(getOrderIds().includes(oid))return toast('编号已存在，请在台账修改版本，避免覆盖');
     if (oid.length > 64) { toast("订单编号过长（不超过 64 个字符）"); return; }
     if (!newVer || !/^\d+$/.test(newQtyRaw) || parseInt(newQtyRaw, 10) <= 0) {
       toast("请填写有效的新变更版本号与大于 0 的整数申请数量");
@@ -1729,12 +1989,14 @@
       sku: sku || "—",
     };
 
+    approvalFilter="all";
+    if(byId("orderSearchBox"))byId("orderSearchBox").value="";
     state.selectedOrder = oid;
     state.statusFilter = "ALL";
     state.subtab = "detail";
     document.getElementById("fmOrderId").value = "";
     closeNewOrderModal();
-    saveTables();
+    if(!await saveTables())return;
     recompute();
     go("orders");
     toast(`订单 ${oid} 已保存并完成核对`);
@@ -1759,10 +2021,10 @@
           ${list.map((r) => `
             <tr>
               <td class="code-font">${esc(r.confirmed_at)}</td>
-              <td class="code-font"><b>${esc(r.order_id)}</b></td>
+              <td class="code-font"><b>${esc(r.order_id)}</b> · R${esc(r.version??'历史')}</td>
               <td>${esc(r.customer || "")} · ${esc(r.product || "")}</td>
               <td><span class="tag tag-${esc(r.overall_status)}">${esc(STATUS_TEXT[r.overall_status] || r.overall_status)}</span></td>
-              <td><span class="mini-tag ${r.decision === "approve" ? "mt-done" : "mt-back"}">${r.decision === "approve" ? "确认通过" : "退回修改"}</span></td>
+              <td><span class="mini-tag ${r.decision === "approve" ? "mt-done" : "mt-back"}">${r.final===false?"部门已签":r.decision === "approve" ? "确认通过" : "退回修改"}</span></td>
               <td><b>${esc(r.reviewer)}</b>（${esc(r.dept)}）</td>
               <td>${esc(r.note || "—")}</td>
             </tr>`).join("")}
@@ -1773,9 +2035,9 @@
 
   function exportRecordsCsv() {
     if (!state.records.length) { toast("暂无记录可导出"); return; }
-    const cols = ["confirmed_at", "order_id", "customer", "product", "decision", "reviewer", "dept", "note"];
-    const header = "确认时间,订单编号,客户,产品,结果,确认人,部门,备注";
-    const lines = state.records.map((r) => cols.map((k) => `"${String(r[k] ?? "").replace(/"/g, '""')}"`).join(","));
+    const cols = ["confirmed_at","version","final", "order_id", "customer", "product", "decision", "reviewer", "dept", "note"];
+    const header = "确认时间,数据版本,是否终态,订单编号,客户,产品,结果,确认人,部门,备注";
+    const lines = state.records.map((r) => cols.map((k) => `"${csvCell(r[k]).replace(/"/g, '""')}"`).join(","));
     downloadFile(`订单变更确认记录-${todayDateStr()}.csv`, [header, ...lines].join("\r\n"));
   }
 
@@ -1783,7 +2045,7 @@
   function saveBasicSettings() {
     state.settings.orgName = document.getElementById("setOrgName").value.trim();
     state.settings.defaultUser = document.getElementById("setDefaultUser").value.trim();
-    try { localStorage.setItem(STORE_KEYS.SETTINGS, JSON.stringify(state.settings)); } catch (_) {}
+    try { localStorage.setItem(STORE_KEYS.SETTINGS, JSON.stringify(state.settings)); } catch (_) {return toast("设置未保存，请检查浏览器存储");}
     recompute();
     toast("设置已保存");
   }
@@ -1817,7 +2079,7 @@
 
     el.innerHTML = `
       <div class="ps-title">${esc(titlePrefix)}订单变更核对与协同确认单</div>
-      <div class="ps-meta">订单编号：${esc(orderId)} ｜ 打印时间：${esc(nowStr())}</div>
+      <div class="ps-meta">${sample?"示例沙盒":team.enabled?"企业库":"本机记录"} · R${team.versions[orderId]||0} ｜ 订单编号：${esc(orderId)} ｜ 打印时间：${esc(nowStr())}</div>
 
       <div class="ps-block">
         <h3>一、订单基本信息</h3>
@@ -1879,16 +2141,14 @@
     if (!dz) return;
     ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("dragover"); }));
     ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("dragover"); }));
-    dz.addEventListener("drop", (e) => { if (e.dataTransfer?.files) handleFiles(e.dataTransfer.files); });
+    dz.addEventListener("drop", (e) => { if (e.dataTransfer?.files) handleFiles(Array.from(e.dataTransfer.files)); });
   }
 
-  function init() {
-    loadState();
+  function finishInit() {
     document.getElementById("setOrgName").value = state.settings.orgName || "";
     document.getElementById("setDefaultUser").value = state.settings.defaultUser || "";
     bindDropzone();
     recompute();
-    checkBackendHealth();
   }
 
   root.App = {
@@ -1913,10 +2173,20 @@
     openRowModal,
     closeRowModal,
     saveRowModal,
-    handleFiles,
+    handleFiles:files=>handleFiles(Array.from(files)),
     downloadTemplates,
     exportAllCsv,
-    loadSampleData,
+    loadSampleData:enterSample, login, logout, updateService,
+    exportFiltered,
+    logo:file=>{
+      if(!file||file.size>120000||!['image/png','image/jpeg'].includes(file.type))return toast('请选择不超过 120 KB 的 PNG 或 JPG');
+      const reader=new FileReader();reader.onload=()=>{state.settings.logo=reader.result;saveBasicSettings();environment()};reader.readAsDataURL(file);
+    },
+    approval:value=>{approvalFilter=value;listPage=0;renderOrdersPage();},
+    page:n=>{listPage=Math.max(0,listPage+n);renderOrdersPage();},
+    disableStaff:name=>confirm('停用 '+name+' 并注销其会话？')&&manage({name,disable:true}),
+    newStaff:()=>manage({name:byId('staffName').value,password:byId('staffPw').value,role:byId('staffRole').value}),
+    
     clearAllData,
     openNewOrderModal,
     closeNewOrderModal,
@@ -1929,6 +2199,6 @@
     printSheet,
   };
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-  else init();
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 })(typeof globalThis !== "undefined" ? globalThis : this);

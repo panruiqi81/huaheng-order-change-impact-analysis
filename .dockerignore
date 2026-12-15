@@ -1,0 +1,8 @@
+.git
+.env*
+backups
+dist
+**/*.dump
+**/__pycache__
+**/out
+**/.venv

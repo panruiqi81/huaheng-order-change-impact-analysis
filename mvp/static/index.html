@@ -7,7 +7,20 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<div class="layout">
+<section id="authGate" class="gate">
+  <form class="card" onsubmit="App.login(event)">
+    <small>华恒 · 企业工作区</small><h1>订单变更协同</h1>
+    <p id="loginInfo" role="status">正在检查工作区…</p>
+    <div id="loginFields" hidden>
+      <label>用户名<input class="input" id="loginName" autocomplete="username" required></label>
+      <label>密码<input class="input" id="loginPass" type="password" autocomplete="current-password" required></label>
+      <button class="btn btn-primary">登录</button>
+    </div>
+    <button type="button" class="btn" onclick="location.reload()">重新连接</button>
+  </form>
+</section>
+<div class="layout" hidden>
+
   <!-- 左侧简洁主导航 -->
   <aside class="sidebar">
     <div class="logo-bar">
@@ -70,7 +83,12 @@
         </button>
         <button class="btn btn-primary" onclick="App.openNewOrderModal()">+ 新建订单</button>
       </div>
-    </header>
+    </header>    <div class="syncLine"><span id="syncText" aria-live="polite"></span>
+      <button id="serviceBadge" onclick="App.updateService()">检测智能服务</button>
+      <button id="exitSample" hidden onclick="location.reload()">退出沙盒 · 返回原数据</button>
+      <button id="logoutBtn" hidden onclick="App.logout()">退出登录</button>
+    </div>
+
 
     <!-- 页面 1：订单核对工作台 -->
     <main class="page-view active" id="page-orders">
@@ -85,14 +103,14 @@
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn btn-sm" onclick="App.downloadTemplates()">下载 CSV 导入模板</button>
             <button class="btn btn-sm" onclick="App.exportAllCsv()">导出当前数据</button>
-            <button class="btn btn-sm" onclick="App.loadSampleData()">载入示例数据</button>
-            <button class="btn btn-sm btn-danger-outline" onclick="App.clearAllData()">清空全部数据</button>
+            <button class="btn btn-sm" onclick="App.loadSampleData()">进入示例沙盒</button>
+            <button class="btn btn-sm btn-danger-outline" onclick="App.clearAllData()">清空业务台账</button>
           </div>
         </div>
         <div class="card-body">
           <div class="upload-zone" id="csvDropzone" onclick="document.getElementById('csvInput').click()">
-            <input type="file" id="csvInput" accept=".csv,.json" multiple style="display:none" onchange="App.handleFiles(this.files)">
-            <div style="font-weight:600;font-size:14px;margin-bottom:4px">点击选择 CSV 文件，或将文件直接拖入此处</div>
+            <input type="file" id="csvInput" accept=".csv" multiple style="display:none" onchange="App.handleFiles(this.files)">
+            <div style="font-weight:600;font-size:14px;margin-bottom:4px">选择 CSV（企业版也支持 XLSX），或将文件直接拖入此处，核对预览后再替换</div>
             <div style="font-size:12.5px;color:var(--text-muted)">支持订单变更单、排产计划、产线产能、库存批次、质检记录表格（自动识别 Excel 导出的 GBK 与 UTF-8 编码）</div>
           </div>
           <div id="importNoticeBox" style="margin-top:12px"></div>
@@ -134,10 +152,21 @@
     </main>
 
     <!-- 页面 4：系统设置 -->
-    <main class="page-view" id="page-settings">
+    <main class="page-view" id="page-settings">      <section id="staffPanel" class="card" hidden><div class="card-body">
+        <h3>账号与部门</h3>
+        <div class="teamGrid">
+          <input class="input" id="staffName" placeholder="新账号" autocomplete="off">
+          <input class="input" id="staffPw" type="password" autocomplete="new-password" placeholder="至少 12 位密码">
+          <select class="input" id="staffRole"><option value="viewer">只读</option><option value="sales">销售</option><option value="plan">计划</option><option value="quality">质检</option><option value="admin">管理员</option></select>
+          <button class="btn btn-primary" onclick="App.newStaff()">创建账号</button>
+        </div>
+        <div id="staffList"></div>
+        <details><summary>操作审计 · 最近 200 条</summary><pre id="journal"></pre></details>
+      </div></section>
+
       <div class="card">
         <div class="card-header">
-          <span class="card-title">企业信息与单据设置</span>
+          <span class="card-title">企业信息与单据设置 · 当前浏览器</span><label>标志 <input type="file" accept="image/png,image/jpeg" onchange="App.logo(this.files[0])"></label>
         </div>
         <div class="card-body">
           <div class="form-2col">
