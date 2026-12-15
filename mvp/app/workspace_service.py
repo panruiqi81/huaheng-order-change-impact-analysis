@@ -561,7 +561,7 @@ def ask_workspace_assistant(payload: dict, gateway: ModelGateway | None) -> dict
             bad_ans, last_sc = _has_shortfall_contradiction(answer_text, target_rr)
             computed = _capacity_answer(question, target_rr)
             if computed is not None:
-                answer_text = computed
+                answer_text = f"订单 {target_oid} · {computed}"
             elif bad_ans and last_sc.get("gap"):
                 cap_chk = target_rr.get("capacity_check") or {}
                 reg_cap = cap_chk.get("confirmed_capacity") or 0
