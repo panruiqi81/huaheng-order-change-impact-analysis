@@ -934,3 +934,36 @@ table.clean-table tbody tr:hover {
   .ps-signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 24px; }
   .ps-sign-cell { border: 1px solid #374151; padding: 10px; height: 84px; display: flex; flex-direction: column; justify-content: space-between; }
 }
+
+/* 业务状态与会签进度 */
+[hidden] { display:none!important }
+.gate {display:grid;place-items:center;min-height:100vh;background:linear-gradient(125deg,#0d1e34,#184f60)}
+.gate form {padding:32px;width:min(420px,94vw)}
+.gate h1 {margin:10px 0}
+.gate label,.gate button,.gate input {display:block;margin:12px 0;width:100%}
+.syncLine,.track {display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#edf6fa;color:#225571;padding:10px 24px;font-size:13px}
+.syncLine span {flex:1;min-width:180px}
+.syncLine button {cursor:pointer;border:1px solid #bdd6e5;background:white;color:#144566;border-radius:6px;padding:5px 9px}
+.track {margin-bottom:14px;border-radius:8px;padding:12px}
+.track p {width:100%;overflow-wrap:anywhere}
+.pulse,.teamGrid {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:15px}
+.pulse {background:linear-gradient(110deg,#10243c,#105465);color:white;padding:20px 24px;border-radius:14px}
+.pulse small {color:#c2e5ea;font-size:12px}
+.pulse strong {display:block;font-size:26px;font-variant-numeric:tabular-nums;margin-top:4px}
+.spark {height:38px;display:flex;gap:5px;align-items:flex-end}
+.spark i {background:#70e3cb;flex:1;max-width:18px;border-radius:3px}
+.teamGrid {grid-template-columns:2fr 2fr 1fr auto;margin-top:12px}
+#journal {white-space:pre-wrap;max-height:360px;overflow:auto}
+#staffList p {margin:8px 0}
+@media(max-width:900px) {
+ .pulse,.teamGrid,.stats-row {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .pulse>div:last-child {grid-column:1/-1}
+ .page-view {padding:12px}
+ .header-bar,.header-actions,.card-header,.list-toolbar-top {flex-wrap:wrap;height:auto;gap:8px;padding:10px}
+ .sidebar {height:auto}
+ .nav-menu {display:grid;grid-template-columns:1fr 1fr;gap:4px}
+ .split-board,.form-2col {grid-template-columns:1fr}
+ .card,.card-body,.order-list-card,#orderDetailPane {min-width:0;overflow-x:auto}
+ .syncLine {padding:10px 12px}
+}
+@media print {.syncLine,.gate{display:none!important}}
