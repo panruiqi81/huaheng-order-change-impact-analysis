@@ -137,6 +137,85 @@
     },
   };
 
+  const SAMPLE_PRESETS = {
+    default: SAMPLE_PACKAGE,
+    overload: {
+      tables: {
+        erp: [
+          { order_id: "SO-OL-01", change_version: "V1", qty: 600, due_date: "2026-12-26", status: "released", countersign_plan: "yes", countersign_sales: "yes", quality_approval: "no", released_by: "计划部/销售部", proposed_at: "2026-12-05T09:00:00", entered_at: "2026-12-05T09:10:00", released_at: "2026-12-05T11:00:00" },
+          { order_id: "SO-OL-01", change_version: "V2", qty: 950, due_date: "2026-12-19", status: "proposed", countersign_plan: "no", countersign_sales: "no", quality_approval: "no", released_by: "", proposed_at: "2026-12-15T10:00:00", entered_at: "2026-12-15T10:05:00", released_at: "" },
+          { order_id: "SO-OL-02", change_version: "V1", qty: 500, due_date: "2026-12-20", status: "released", countersign_plan: "yes", countersign_sales: "yes", quality_approval: "no", released_by: "计划部/销售部", proposed_at: "2026-12-06T09:00:00", entered_at: "2026-12-06T09:10:00", released_at: "2026-12-06T10:00:00" },
+        ],
+        mes: [
+          { schedule_id: "P-201", order_id: "SO-OL-01", planned_version: "V1", qty: 600, line_id: "1号线", status: "released", updated_at: "2026-12-05T12:00:00" },
+          { schedule_id: "P-202", order_id: "SO-OL-02", planned_version: "V1", qty: 500, line_id: "1号线", status: "released", updated_at: "2026-12-06T12:00:00" },
+        ],
+        cap: [
+          { line_id: "1号线", window_start: "2026-12-15", window_end: "2026-12-20", confirmed_capacity: 800, pending_overtime: 260 },
+        ],
+        wms: [
+          { order_id: "SO-OL-01", sku: "DRV-900", batch_id: "B-201", available_qty: 100, wms_hold_status: "released", recorded_at: "2026-12-15T08:00:00" },
+          { order_id: "SO-OL-02", sku: "DRV-902", batch_id: "B-202", available_qty: 80, wms_hold_status: "released", recorded_at: "2026-12-15T08:00:00" },
+        ],
+        qms: [
+          { batch_id: "B-201", hold_status: "released", record_version: 1, effective_at: "2026-12-14T10:00:00", recorded_at: "2026-12-14T10:05:00", signed_by: "质检部" },
+          { batch_id: "B-202", hold_status: "released", record_version: 1, effective_at: "2026-12-14T11:00:00", recorded_at: "2026-12-14T11:05:00", signed_by: "质检部" },
+        ],
+      },
+      meta: {
+        "SO-OL-01": { customer: "新能源装备客户 D", product: "大功率变频模块", sku: "DRV-900" },
+        "SO-OL-02": { customer: "重工配套客户 E", product: "伺服控制器总成", sku: "DRV-902" },
+      },
+    },
+    partial_hold: {
+      tables: {
+        erp: [
+          { order_id: "SO-QH-01", change_version: "V1", qty: 700, due_date: "2026-12-22", status: "released", countersign_plan: "yes", countersign_sales: "yes", quality_approval: "no", released_by: "计划部/销售部", proposed_at: "2026-12-08T09:00:00", entered_at: "2026-12-08T09:10:00", released_at: "2026-12-08T11:00:00" },
+        ],
+        mes: [
+          { schedule_id: "P-301", order_id: "SO-QH-01", planned_version: "V1", qty: 700, line_id: "2号线", status: "released", updated_at: "2026-12-08T13:00:00" },
+        ],
+        cap: [
+          { line_id: "2号线", window_start: "2026-12-15", window_end: "2026-12-22", confirmed_capacity: 450, pending_overtime: 0 },
+        ],
+        wms: [
+          { order_id: "SO-QH-01", sku: "VAL-501", batch_id: "B-301A", available_qty: 180, wms_hold_status: "released", recorded_at: "2026-12-15T08:30:00" },
+          { order_id: "SO-QH-01", sku: "VAL-501", batch_id: "B-301B", available_qty: 150, wms_hold_status: "released", recorded_at: "2026-12-15T08:30:00" },
+        ],
+        qms: [
+          { batch_id: "B-301A", hold_status: "released", record_version: 1, effective_at: "2026-12-12T10:00:00", recorded_at: "2026-12-12T10:05:00", signed_by: "质检部" },
+          { batch_id: "B-301B", hold_status: "rework_pending_inspection", record_version: 2, effective_at: "2026-12-14T16:00:00", recorded_at: "2026-12-14T16:05:00", signed_by: "" },
+        ],
+      },
+      meta: {
+        "SO-QH-01": { customer: "液压系统客户 F", product: "精密比例阀芯", sku: "VAL-501" },
+      },
+    },
+    behind: {
+      tables: {
+        erp: [
+          { order_id: "SO-BH-01", change_version: "V1", qty: 300, due_date: "2026-12-24", status: "released", countersign_plan: "yes", countersign_sales: "yes", quality_approval: "no", released_by: "计划部/销售部", proposed_at: "2026-12-01T09:00:00", entered_at: "2026-12-01T09:10:00", released_at: "2026-12-01T11:00:00" },
+          { order_id: "SO-BH-01", change_version: "V2", qty: 450, due_date: "2026-12-21", status: "released", countersign_plan: "yes", countersign_sales: "yes", quality_approval: "no", released_by: "计划部/销售部", proposed_at: "2026-12-10T09:00:00", entered_at: "2026-12-10T09:10:00", released_at: "2026-12-10T11:00:00" },
+        ],
+        mes: [
+          { schedule_id: "P-401", order_id: "SO-BH-01", planned_version: "V1", qty: 300, line_id: "3号线", status: "released", updated_at: "2026-12-01T14:00:00" },
+        ],
+        cap: [
+          { line_id: "3号线", window_start: "2026-12-15", window_end: "2026-12-21", confirmed_capacity: 400, pending_overtime: 80 },
+        ],
+        wms: [
+          { order_id: "SO-BH-01", sku: "SHAFT-88", batch_id: "B-401", available_qty: 100, wms_hold_status: "released", recorded_at: "2026-12-15T08:30:00" },
+        ],
+        qms: [
+          { batch_id: "B-401", hold_status: "released", record_version: 1, effective_at: "2026-12-11T10:00:00", recorded_at: "2026-12-11T10:05:00", signed_by: "质检部" },
+        ],
+      },
+      meta: {
+        "SO-BH-01": { customer: "机床制造客户 G", product: "高精度滚珠丝杠", sku: "SHAFT-88" },
+      },
+    },
+  };
+
   function emptyTables() {
     return { erp: [], mes: [], cap: [], wms: [], qms: [] };
   }
@@ -162,6 +241,10 @@
     backendHealth: { online: false, gateway: null, model: null },
     clientApi: { url: "https://api.deepseek.com/chat/completions", model: "deepseek-chat", key: "" },
     editingRowIdx: null,
+    qaScope: "single",
+    samplePreset: "default",
+    pendingImport: null,
+    quickOrderCtx: null,
   };
 
   function esc(s) {
@@ -209,6 +292,43 @@
     return null;
   }
 
+  function guardClientLlmText(text, ev, fallbackText) {
+    const raw = String(text || "").trim();
+    if (!raw) return fallbackText;
+    const hasPendingOrStop = (ev.rr.pending || []).length > 0 || ev.rr.overall_status !== "OK";
+    if (checkDraftRisk(raw, hasPendingOrStop)) return fallbackText;
+    const scs = (ev.rr.capacity_check && ev.rr.capacity_check.scenarios) || [];
+    const lastSc = scs.length ? scs[scs.length - 1] : null;
+    const gap = lastSc ? (lastSc.gap || 0) : 0;
+    const falseSatisfy = /(?<!不)(?<!未)(?<!无法)(?<!不能)(?:可以满足|能够满足|足以满足|完全满足|可满足客户)/;
+    if (gap > 0 && falseSatisfy.test(raw)) return fallbackText;
+    const mentionedGaps = [...raw.matchAll(/(?:短缺|缺口|还差|缺少|差额|缺货)[^\d。；，\n]{0,8}([\d,]+)\s*件/g)];
+    if (mentionedGaps.some((m) => Number(m[1].replace(/,/g, "")) !== gap)) return fallbackText;
+    return raw;
+  }
+
+  /* ---------------- 通用站内弹窗（替代原生 prompt/alert/confirm） ---------------- */
+  let _dialogCb = null;
+  function openDialog({ title = "请确认", html = "", okText = "确认", cancelText = "取消", showCancel = true, onOk = null }) {
+    byId("dialogTitle").textContent = title;
+    byId("dialogBody").innerHTML = html;
+    byId("dialogOkBtn").textContent = okText;
+    const cancelBtn = byId("dialogCancelBtn");
+    cancelBtn.textContent = cancelText;
+    cancelBtn.style.display = showCancel ? "" : "none";
+    _dialogCb = onOk;
+    byId("dialogModal").classList.add("open");
+  }
+  function closeDialog(confirmed) {
+    const cb = _dialogCb;
+    if (confirmed && cb) {
+      const keepOpen = cb() === false;
+      if (keepOpen) return;
+    }
+    _dialogCb = null;
+    byId("dialogModal").classList.remove("open");
+  }
+
   /* ---------------- 本地存储 ---------------- */
   function loadState() {
     try {
@@ -230,7 +350,7 @@
   }
 
   const byId = id => document.getElementById(id);
-  const team = {enabled:false, rev:0, versions:{}, busy:false};
+  const team = {enabled:false, rev:0, versions:{}, busy:false, hasMoreRecords:false, nextBeforeSeq:null};
   let sample = false, listPage = 0, confirmedCopy;
   const localKey = "oc_workspace_v4";
   const snapshot = () => JSON.stringify({tables:state.tables,orderMeta:state.orderMeta,
@@ -260,8 +380,10 @@
     message(sample?'沙盒 · 关闭后丢弃示例更改':team.enabled?
       '企业库 · '+team.actor+' / '+team.dept+' · R'+team.rev:'本机工作区 · 仅此浏览器可见，请定期导出');
     byId('exitSample').hidden=!sample;
+    if(byId('samplePresetSelect')){byId('samplePresetSelect').hidden=!sample;byId('samplePresetSelect').value=state.samplePreset;}
     byId('logoutBtn').hidden=!team.enabled;
     byId('staffPanel').hidden=sample||team.role!=='admin';
+    if(byId('myPasswordPanel'))byId('myPasswordPanel').hidden=sample||!team.enabled;
     document.querySelectorAll('[onclick="App.clearAllData()"]').forEach(b=>b.hidden=team.enabled&&!sample&&team.role!=='admin');
   }
   async function start() {
@@ -274,7 +396,7 @@
       }
       if(team.enabled){
         const data=await request('team/state');
-        Object.assign(team,{actor:data.actor,role:data.role,dept:data.dept});
+        Object.assign(team,{actor:data.actor,role:data.role,dept:data.dept,hasMoreRecords:!!data.has_more_records,nextBeforeSeq:data.next_before_seq??null});
         restore(data);
         if(data.staff){
           byId('staffList').innerHTML=data.staff.map(([n,r,a])=>`<p>${esc(n)} · ${esc(r)} ${!a?`已停用 <button class="btn btn-sm" data-name="${esc(n)}" onclick="App.enableStaff(this.dataset.name)">启用</button>`:n===team.actor?'当前账号':`<button class="btn btn-sm" data-name="${esc(n)}" onclick="App.disableStaff(this.dataset.name)">停用</button> <button class="btn btn-sm" data-name="${esc(n)}" onclick="App.resetStaffPassword(this.dataset.name)">重置密码</button>`}</p>`).join('');
@@ -362,11 +484,19 @@
   function enterSample(){
     if(team.busy||sample)return;
     if(!confirm('进入独立示例沙盒？不会改写原台账，退出后丢弃演示改动。'))return;
-    approvalFilter="all";state.statusFilter="ALL";
+    approvalFilter="all";state.statusFilter="ALL";state.samplePreset="default";
     if(byId("orderSearchBox"))byId("orderSearchBox").value="";
     sample=true;
     state.records=[];team.rev=0;team.versions={};state.tables=emptyTables();state.orderMeta={};
-    confirmedCopy=snapshot();loadSampleData();
+    confirmedCopy=snapshot();loadSampleData("default");
+  }
+  async function switchSamplePreset(key){
+    if(!sample||!SAMPLE_PRESETS[key])return;
+    state.samplePreset=key;
+    approvalFilter="all";state.statusFilter="ALL";
+    if(byId("orderSearchBox"))byId("orderSearchBox").value="";
+    state.records=[];state.editedDrafts={};state.editedReplies={};state.llmSummaries={};state.qaHistory={};
+    await loadSampleData(key);
   }
   function historyFor(id){
     return state.records.filter(r=>r.order_id===id&&r.version!=null&&r.version===team.versions[id]);
@@ -407,6 +537,63 @@
       <div title="逐单最新版本缺口之和，不做跨订单产能分配"><small>已知缺口合计（件）</small><strong>${rows.some(c=>c.scenarios?.at(-1)?.gap!=null)?fmtNum(gap):'—'}</strong></div>
       <div title="单笔净需求与已确认产能之比，非车间整体利用率"><small>最高单笔负荷</small><strong>${capacity.length?Math.max(...capacity)+'%':'—'}</strong></div>
       <div><small>近 7 日变更单</small><div class="spark">${changes.map(([d,n])=>`<i title="${d} · ${n} 条" style="height:${3+29*n/max}px"></i>`).join('')}</div></div></section>`;
+  }
+
+  function renderLineLoadOverview(allItems) {
+    const lineMap = new Map();
+    for (const c of (state.tables.cap || [])) {
+      if (!c || !c.line_id) continue;
+      if (!lineMap.has(c.line_id)) lineMap.set(c.line_id, { line: c.line_id, cap: 0, ot: 0, demand: 0, stock: 0, orders: [] });
+      const entry = lineMap.get(c.line_id);
+      entry.cap += Number(c.confirmed_capacity || 0);
+      entry.ot += Number(c.pending_overtime || 0);
+    }
+    for (const item of allItems) {
+      const mesRows = (state.tables.mes || []).filter((m) => m && m.order_id === item.orderId);
+      const lines = Array.from(new Set(mesRows.map((m) => m.line_id).filter(Boolean)));
+      const scs = item.rr.capacity_check?.scenarios || [];
+      const latestQty = scs.length ? Number(scs[scs.length - 1].qty || 0) : 0;
+      const usableStock = Number(item.rr.capacity_check?.usable_inventory || 0);
+      for (const lid of lines) {
+        if (!lineMap.has(lid)) lineMap.set(lid, { line: lid, cap: 0, ot: 0, demand: 0, stock: 0, orders: [] });
+        const entry = lineMap.get(lid);
+        entry.demand += latestQty;
+        entry.stock += usableStock;
+        entry.orders.push(item.orderId);
+      }
+    }
+    const entries = Array.from(lineMap.values()).filter((e) => e.orders.length > 0);
+    if (!entries.length) return "";
+    return `
+      <div class="card line-load-card">
+        <div class="card-header">
+          <span class="card-title">跨订单产线总负荷总览</span>
+          <span style="font-size:12px;color:var(--text-muted)">按产线汇总各订单最新净需求（需求 − 合格库存）对比已确认常规产能</span>
+        </div>
+        <div class="card-body">
+          <div class="line-load-grid">
+            ${entries.map((e) => {
+              const netDemand = Math.max(0, e.demand - e.stock);
+              const pct = e.cap > 0 ? Math.round((netDemand / e.cap) * 100) : (netDemand > 0 ? 999 : 0);
+              const over = Math.max(0, netDemand - e.cap);
+              const barColor = pct > 100 ? "#ef4444" : pct >= 85 ? "#f59e0b" : "#10b981";
+              return `
+                <div class="line-load-item">
+                  <div class="line-load-head">
+                    <span>${esc(e.line)} <small style="font-weight:400;color:var(--text-muted)">(${e.orders.length} 单)</small></span>
+                    <span style="color:${barColor}">${e.cap > 0 ? pct + "%" : "缺产能"}${over > 0 ? ` · 超载 ${fmtNum(over)} 件` : ""}</span>
+                  </div>
+                  <div class="line-load-bar"><div class="line-load-fill" style="width:${Math.min(100, pct)}%;background:${barColor}"></div></div>
+                  <div class="line-load-meta">
+                    <span>净需求 ${fmtNum(netDemand)} / 产能 ${fmtNum(e.cap)} 件</span>
+                    <span>${e.ot > 0 ? `待批加班 ${fmtNum(e.ot)}` : "无待批加班"}</span>
+                  </div>
+                </div>`;
+            }).join("")}
+          </div>
+        </div>
+      </div>
+    `;
   }
   async function checkBackendHealth() {
     const tag = document.getElementById("llmStatusTag");
@@ -699,40 +886,52 @@
     else byId("btnPrintTop").style.display="inline-flex";
     if (cur && cur.orderId !== state.selectedOrder) state.selectedOrder = cur.orderId;
 
-    rootEl.innerHTML = `
-      ${dashboard(allItems)}
-      <div class="stats-row">
-        ${statsCards.map((s) => `
-          <div class="stat-box ${state.statusFilter === s.key ? "selected" : ""}" onclick="App.setFilter('${s.key}')">
-            <div class="stat-label">${esc(s.label)}</div>
-            <div class="stat-num num" style="color:${s.color}">${s.num}</div>
-          </div>
-        `).join("")}
+    const statsHtml = statsCards.map((s) => `
+      <div class="stat-box ${state.statusFilter === s.key ? "selected" : ""}" onclick="App.setFilter('${s.key}')">
+        <div class="stat-label">${esc(s.label)}</div>
+        <div class="stat-num num" style="color:${s.color}">${s.num}</div>
       </div>
+    `).join("");
+    const listItemsHtml = renderOrderListItems(pageItems) + (filtered.length > 12
+      ? `<div class="track"><button class="btn btn-sm" onclick="App.page(-1)" ${listPage ? "" : "disabled"}>上页</button> ${listPage + 1} / ${Math.ceil(filtered.length / 12)} <button class="btn btn-sm" onclick="App.page(1)" ${(listPage + 1) * 12 >= filtered.length ? "disabled" : ""}>下页</button></div>`
+      : "");
+    const detailHtml = cur
+      ? renderOrderDetail(cur)
+      : `<div class="card"><div class="card-body" style="color:var(--text-muted)">未找到匹配的订单</div></div>`;
 
-      <div class="split-board">
-        <div class="order-list-card">
-          <div class="list-toolbar">
-            <div class="list-toolbar-top">
-              <span>订单列表 (${filtered.length})</span>
-              <button class="btn btn-sm" onclick="App.exportFiltered()">批量导出</button>
+    if (!byId("ordersBoardShell")) {
+      rootEl.innerHTML = `
+        <div id="ordersBoardShell">
+          <div id="pulseDashboard">${dashboard(allItems)}</div>
+          <div id="lineLoadOverview">${renderLineLoadOverview(allItems)}</div>
+          <div class="stats-row" id="statsRowWrap">${statsHtml}</div>
+          <div class="split-board">
+            <div class="order-list-card">
+              <div class="list-toolbar">
+                <div class="list-toolbar-top">
+                  <span id="orderListCount">订单列表 (${filtered.length})</span>
+                  <button class="btn btn-sm" onclick="App.exportFiltered()">批量导出</button>
+                </div>
+                <select aria-label="会签状态" id="approvalFilterSelect" class="input" style="margin-bottom:8px" onchange="App.approval(this.value)">
+                  ${Object.entries({all:'全部会签状态',pending:'待完成',approve:'已确认',reject:'已退回'}).map(([key,name])=>`<option value="${key}" ${approvalFilter===key?'selected':''}>${name}</option>`).join('')}
+                </select>
+                <input type="search" class="input" id="orderSearchBox" value="${esc(searchInputVal)}" placeholder="搜索订单号 / 客户 / 产品…" oninput="App.onSearchOrders(this.value)">
+              </div>
+              <div class="order-items" id="orderItemsWrap">${listItemsHtml}</div>
             </div>
-            <select aria-label="会签状态" class="input" style="margin-bottom:8px" onchange="App.approval(this.value)">
-              ${Object.entries({all:'全部会签状态',pending:'待完成',approve:'已确认',reject:'已退回'}).map(([key,name])=>`<option value="${key}" ${approvalFilter===key?'selected':''}>${name}</option>`).join('')}
-            </select>
-            <input type="search" class="input" id="orderSearchBox" value="${esc(searchInputVal)}" placeholder="搜索订单号 / 客户 / 产品…" oninput="App.onSearchOrders(this.value)">
-          </div>
-          <div class="order-items" id="orderItemsWrap">
-            ${renderOrderListItems(pageItems)}
-            ${filtered.length>12?`<div class="track"><button class="btn btn-sm" onclick="App.page(-1)" ${listPage?'':'disabled'}>上页</button> ${listPage+1} / ${Math.ceil(filtered.length/12)} <button class="btn btn-sm" onclick="App.page(1)" ${(listPage+1)*12>=filtered.length?'disabled':''}>下页</button></div>`:''}
+            <div id="orderDetailPane">${detailHtml}</div>
           </div>
         </div>
-
-        <div id="orderDetailPane">
-          ${cur ? renderOrderDetail(cur) : `<div class="card"><div class="card-body" style="color:var(--text-muted)">未找到匹配的订单</div></div>`}
-        </div>
-      </div>
-    `;
+      `;
+    } else {
+      byId("pulseDashboard").innerHTML = dashboard(allItems);
+      byId("lineLoadOverview").innerHTML = renderLineLoadOverview(allItems);
+      byId("statsRowWrap").innerHTML = statsHtml;
+      byId("orderListCount").textContent = `订单列表 (${filtered.length})`;
+      if (byId("approvalFilterSelect")) byId("approvalFilterSelect").value = approvalFilter;
+      byId("orderItemsWrap").innerHTML = listItemsHtml;
+      byId("orderDetailPane").innerHTML = detailHtml;
+    }
 
     if (cur) renderPrintArea(cur);
   }
@@ -765,11 +964,9 @@
     }).join("");
   }
 
-  function onSearchOrders(val) {
-    listPage=0;
+  function onSearchOrders() {
+    listPage = 0;
     renderOrdersPage();
-    const input=byId('orderSearchBox');
-    if(input){input.focus();input.setSelectionRange(val.length,val.length);}
   }
 
   function setFilter(key) {
@@ -826,7 +1023,10 @@
               <span class="tag tag-${esc(st)}">${esc(STATUS_TEXT[st] || st)}</span>
               ${rec ? `<span class="mini-tag ${rec.decision === "approve" ? "mt-done" : "mt-back"}">${rec.decision === "approve" ? `已由 ${esc(rec.reviewer)} 确认` : `已由 ${esc(rec.reviewer)} 退回`}</span>` : ""}
             </div>
-            <div style="display:flex;gap:8px">
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn btn-sm" onclick="App.openQuickOrderModal('meta')">编辑信息</button>
+              <button class="btn btn-sm" onclick="App.openQuickOrderModal('version')">+ 新增变更版本</button>
+              ${ver && ver.latest_status && ver.latest_status !== "released" ? `<button class="btn btn-sm" onclick="App.advanceOrderStatus()">${ver.latest_status === "proposed" ? "推进为已会签" : "签发生效"}</button>` : ""}
               <button class="btn btn-sm" data-id="${esc(orderId)}" onclick="App.deleteOrder(this.dataset.id)">删除订单</button>
               <button class="btn btn-sm btn-primary" onclick="App.printSheet()">打印确认单</button>
             </div>
@@ -896,6 +1096,43 @@
     `;
   }
 
+  function renderVersionDiffStrip(erpRows) {
+    if (!erpRows || erpRows.length < 2) return "";
+    const sorted = erpRows.slice().sort((a, b) => (ENGINE.versionNo(a.change_version) ?? 0) - (ENGINE.versionNo(b.change_version) ?? 0));
+    const prev = sorted[sorted.length - 2];
+    const curr = sorted[sorted.length - 1];
+    const dq = Number(curr.qty || 0) - Number(prev.qty || 0);
+    const pct = Number(prev.qty) > 0 ? ((dq / Number(prev.qty)) * 100).toFixed(1) : null;
+    const qtyDeltaHtml = dq === 0
+      ? `<span class="diff-delta diff-flat">无变化</span>`
+      : `<span class="diff-delta ${dq > 0 ? "diff-up" : "diff-down"}">${dq > 0 ? "+" : ""}${fmtNum(dq)} 件${pct !== null ? ` (${dq > 0 ? "+" : ""}${pct}%)` : ""}</span>`;
+    let dueDeltaHtml = `<span class="diff-delta diff-flat">交期不变</span>`;
+    if (prev.due_date && curr.due_date && prev.due_date !== curr.due_date) {
+      const days = Math.round((new Date(curr.due_date) - new Date(prev.due_date)) / 86400000);
+      if (Number.isFinite(days) && days !== 0) {
+        dueDeltaHtml = days < 0
+          ? `<span class="diff-delta diff-up">提前 ${Math.abs(days)} 天</span>`
+          : `<span class="diff-delta diff-down">延后 ${days} 天</span>`;
+      }
+    }
+    return `
+      <div class="diff-strip">
+        <div class="diff-cell">
+          <small>数量变更（${esc(prev.change_version)} → ${esc(curr.change_version)}）</small>
+          <strong>${fmtNum(prev.qty)} → ${fmtNum(curr.qty)} 件${qtyDeltaHtml}</strong>
+        </div>
+        <div class="diff-cell">
+          <small>交期变更</small>
+          <strong>${esc(prev.due_date || "—")} → ${esc(curr.due_date || "—")}${dueDeltaHtml}</strong>
+        </div>
+        <div class="diff-cell">
+          <small>审批状态变化</small>
+          <strong>${esc(VER_STATUS_TEXT[prev.status] || prev.status)} → ${esc(VER_STATUS_TEXT[curr.status] || curr.status)}</strong>
+        </div>
+      </div>
+    `;
+  }
+
   /* ---- 子页 1：核对详情 ---- */
   function renderTabDetail(ev) {
     const { orderId, rr } = ev;
@@ -954,6 +1191,7 @@
       <div class="card">
         <div class="card-header"><span class="card-title">订单版本与车间排产比对</span></div>
         <div class="card-body">
+          ${renderVersionDiffStrip(erpRows)}
           <div class="table-scroll">
             <table class="clean-table">
               <thead><tr><th>订单版本</th><th>订单数量</th><th>要求交期</th><th>当前状态</th><th>签发确认</th></tr></thead>
@@ -1183,32 +1421,48 @@
   /* ---- 子页 3：智能问答（真实大模型调用 + 防幻觉 + 调用记录折叠面板） ---- */
   function renderTabQa(ev) {
     const list = state.qaHistory[ev.orderId] || [];
+    const totalOrders = state.evaluations.size;
     return `
       <div class="card">
         <div class="card-header">
           <span class="card-title">订单业务问答助手</span>
-          <span style="font-size:12.5px;color:var(--text-muted)">依据：${esc(ev.orderId)} · R${team.versions[ev.orderId]||0} · 订单、排产、产能、库存与质检</span>
+          <span style="font-size:12.5px;color:var(--text-muted)">${state.qaScope === "all" ? `跨订单汇总（共 ${totalOrders} 单）` : `依据：${esc(ev.orderId)} · R${team.versions[ev.orderId]||0}`} · 支持多轮追问</span>
         </div>
         <div class="card-body">
+          <div class="qa-scope-bar">
+            <div class="qa-scope-pills" role="group" aria-label="问答范围">
+              <button class="qa-scope-pill ${state.qaScope === "single" ? "active" : ""}" onclick="App.setQaScope('single')">仅当前订单</button>
+              <button class="qa-scope-pill ${state.qaScope === "all" ? "active" : ""}" onclick="App.setQaScope('all')">汇总全部订单 (${totalOrders})</button>
+            </div>
+            ${list.length ? `<button class="btn btn-sm" onclick="App.clearQaHistory()">清空本单对话</button>` : ""}
+          </div>
           <div class="quick-chips">
             <button class="chip-btn" onclick="App.fillQuestion('当前订单如果按新版本交货，产能和库存还差多少件？加班能算进去吗？')">按新版本交货还差多少件？</button>
             <button class="chip-btn" onclick="App.fillQuestion('这笔订单目前有哪些事项需要其他部门确认？')">有哪些事项待部门确认？</button>
             <button class="chip-btn" onclick="App.fillQuestion('如果客户现在催问交期，应该怎么回复比较稳妥？')">客户催问交期怎么回复？</button>
-            <button class="chip-btn" onclick="App.fillQuestion('这笔订单的物流运费单价和承运快递公司是什么？')">查询未收录信息（运费/承运商）</button>
+            ${state.qaScope === "all"
+              ? `<button class="chip-btn" onclick="App.fillQuestion('目前所有订单中，哪几笔缺口最大、需要最优先处理？')">所有订单哪笔最紧急？</button>`
+              : `<button class="chip-btn" onclick="App.fillQuestion('这笔订单的物流运费单价和承运快递公司是什么？')">查询未收录信息（运费/承运商）</button>`}
           </div>
 
           <div class="qa-history" id="qaHistoryBox">
-            ${list.length ? list.map((item) => `
+            ${list.length ? list.map((item, idx) => `
               <div class="qa-turn">
                 <div class="qa-q">问：${esc(item.q)}</div>
                 <div class="qa-a">${esc(item.a)}</div>
-                <div style="margin-top:6px;font-size:11.5px;color:var(--text-light)">${esc(item.time)} · ${esc(item.model || "智能助手")} · 耗时 ${esc(item.ms)} ms</div>
+                <div class="qa-turn-actions">
+                  <span style="font-size:11.5px;color:var(--text-light)">${esc(item.time)} · ${esc(item.model || "智能助手")} · 耗时 ${esc(item.ms)} ms</span>
+                  <div style="display:flex;gap:6px">
+                    <button class="btn btn-sm" onclick="App.copyQaAnswer(${idx})">复制</button>
+                    <button class="btn btn-sm" onclick="App.adoptQaAsReply(${idx})">设为客户回复</button>
+                  </div>
+                </div>
               </div>
-            `).join("") : `<div style="padding:18px;text-align:center;color:var(--text-muted);font-size:13px;background:var(--bg-subtle);border-radius:var(--radius-md)">输入问题或点击上方快捷提问，助手将结合当前订单排产、产能与库存数据为您解答。</div>`}
+            `).join("") : `<div style="padding:18px;text-align:center;color:var(--text-muted);font-size:13px;background:var(--bg-subtle);border-radius:var(--radius-md)">输入问题或点击上方快捷提问，助手将结合当前订单排产、产能与库存数据为您解答，并支持多轮追问。</div>`}
           </div>
 
           <div style="display:flex;gap:8px">
-            <input type="text" class="input" id="qaInput" placeholder="输入关于当前订单版本、产能缺口、库存批次或客户沟通的问题…" onkeydown="if(event.key==='Enter')App.submitQuestion()">
+            <input type="text" class="input" id="qaInput" placeholder="输入关于当前订单版本、产能缺口、库存批次或跨单汇总的问题…" onkeydown="if(event.key==='Enter')App.submitQuestion()">
             <button class="btn btn-primary" id="btnAskQa" onclick="App.submitQuestion()">发送提问</button>
           </div>
           <div id="qaErrorTip" style="margin-top:8px"></div>
@@ -1216,6 +1470,32 @@
         </div>
       </div>
     `;
+  }
+  function setQaScope(scope) {
+    state.qaScope = scope === "all" ? "all" : "single";
+    renderOrdersPage();
+  }
+  function clearQaHistory() {
+    if (!state.selectedOrder) return;
+    state.qaHistory[state.selectedOrder] = [];
+    renderOrdersPage();
+    toast("已清空当前订单对话记录");
+  }
+  function copyQaAnswer(idx) {
+    const item = (state.qaHistory[state.selectedOrder] || [])[idx];
+    if (item) copyToClipboard(item.a, "已复制答复内容");
+  }
+  function adoptQaAsReply(idx) {
+    const ev = state.evaluations.get(state.selectedOrder);
+    const item = (state.qaHistory[state.selectedOrder] || [])[idx];
+    if (!ev || !item) return;
+    const hasPending = (ev.rr.pending || []).length > 0 || ev.rr.overall_status !== "OK";
+    const tip = checkDraftRisk(item.a, hasPending);
+    if (tip) { toast(tip, 4200); return; }
+    state.editedReplies[ev.orderId] = item.a;
+    state.subtab = "drafts";
+    renderOrdersPage();
+    toast("已将答复填入客户沟通回复草稿");
   }
 
   function fillQuestion(q) {
@@ -1292,10 +1572,15 @@
         const sIdx = text.indexOf("{"), eIdx = text.lastIndexOf("}");
         if (sIdx >= 0 && eIdx > sIdx) {
           const parsed = JSON.parse(text.slice(sIdx, eIdx + 1));
-          if (parsed.summary) state.llmSummaries[ev.orderId] = parsed.summary;
-          if (parsed.customer_reply) state.editedReplies[ev.orderId] = parsed.customer_reply;
+          const fbSum = buildCleanSummary(ev.orderId, ev.rr);
+          const fbRep = buildDefaultReply(ev.orderId, ev.rr, ev.meta);
+          if (parsed.summary) state.llmSummaries[ev.orderId] = guardClientLlmText(parsed.summary, ev, fbSum);
+          if (parsed.customer_reply) state.editedReplies[ev.orderId] = guardClientLlmText(parsed.customer_reply, ev, fbRep);
           if (Array.isArray(parsed.drafts)) {
-            parsed.drafts.forEach((d) => { if (d.pending_id && d.text) state.editedDrafts[`${ev.orderId}:${d.pending_id}`] = d.text; });
+            parsed.drafts.forEach((d) => {
+              const p = (ev.rr.pending || []).find((x) => x.id === d.pending_id);
+              if (p && d.text) state.editedDrafts[`${ev.orderId}:${d.pending_id}`] = guardClientLlmText(d.text, ev, buildDefaultDraftText(ev.orderId, p, ev.rr));
+            });
           }
         }
         toast("已生成智能解读与沟通草稿");
@@ -1313,9 +1598,11 @@
 
   async function readAnswer(resp,ev) {
     if(!team.stream||!resp.ok)return resp.json().catch(()=>({}));
-    let answer='',tail='',done;
+    let answer='',tail='',done,stage='';
     const stream=resp.body.pipeThrough(new TextDecoderStream()).getReader();
-    const preview=document.createElement('p');
+    const preview=document.createElement('div');
+    preview.className='qa-stage-box';
+    preview.innerHTML='<span class="spinner"></span> 正在连接智能服务…';
     byId('qaHistoryBox')?.append(preview);
     try {
       while(true){
@@ -1324,11 +1611,17 @@
         const lines=(tail+chunk.value).split('\n');
         tail=lines.pop();
         for(const line of lines){
+          if(!line.trim())continue;
           const event=JSON.parse(line);
+          if(event.error)throw Error(event.error);
+          if(event.stage)stage=event.stage;
           if(event.part)answer+=event.part;
           if(event.done)done=event.done;
         }
-        if(state.evaluations.get(ev.orderId)===ev)preview.textContent=answer;
+        if(state.evaluations.get(ev.orderId)===ev){
+          if(answer){preview.className='qa-turn';preview.textContent=answer;}
+          else if(stage){preview.innerHTML=`<span class="spinner"></span> ${esc(stage)}`;}
+        }
       }
       if(!done||!answer)throw Error('回答未完整接收');
       return {...done,answer};
@@ -1361,15 +1654,18 @@
 
     try {
       const norm = normalizeTablesForEngine();
-      const [only]=orderRows(norm.tables,ev.orderId);
-      norm.tables=only;
+      if (state.qaScope !== "all") {
+        const [only] = orderRows(norm.tables, ev.orderId);
+        norm.tables = only;
+      }
+      const recentHistory = (state.qaHistory[ev.orderId] || []).slice(-5).map((h) => ({ q: h.q, a: h.a }));
       let answer = "", modelName = "", duration = 0;
 
       if (state.backendHealth.online && (team.enabled || sample || confirm("将当前订单及相关台账发送至在线模型？请先脱敏。取消使用本地规则。"))) {
         const resp = await fetch(`${state.apiBase}/api/workspace/${team.stream?"ask-stream":"ask"}`, {
           method: "POST",signal:AbortSignal.timeout(45000),
           headers: { "Content-Type": "application/json","X-OC":"1" },
-          body: JSON.stringify({ question: raw, order_id: ev.orderId, order_meta: ev.meta, tables: norm.tables, errors: norm.errors }),
+          body: JSON.stringify({ question: raw, order_id: ev.orderId, order_meta: ev.meta, tables: norm.tables, errors: norm.errors, history: recentHistory, scope: state.qaScope }),
         });
         const j = await readAnswer(resp,ev);
         if (!resp.ok) throw new Error(j.detail || `请求失败 (${resp.status})`);
@@ -1381,17 +1677,26 @@
         }
       } else if (state.clientApi.key) {
         const sys = "你是企业订单变更核对助手。只根据给定订单与台账数据作答；若用户问及数据中不存在的内容（如运费、价格、天气或未录入订单），必须明确回答“当前录入的订单与台账数据中未包含该信息，无法给出结论”，严禁猜测编造。";
-        const usr = `当前订单：${ev.orderId}\n核对数据：${JSON.stringify(ev.rr)}\n用户提问：${raw}`;
+        const histTxt = recentHistory.length ? "\n近期对话：\n" + recentHistory.map((h) => `问：${h.q}\n答：${h.a}`).join("\n") : "";
+        const usr = `当前订单：${ev.orderId}\n核对数据：${JSON.stringify(ev.rr)}${histTxt}\n用户提问：${raw}`;
         const res = await callClientDirectLlm(sys, usr, "订单业务问答");
-        answer = res.text;
+        answer = guardClientLlmText(res.text, ev, buildCleanSummary(ev.orderId, ev.rr) + " 交期与放行决定须以内部正式会签为准。");
         modelName = res.call.model;
         duration = res.call.duration_ms;
       } else {
         modelName="本地规则 · 非模型回答";
-        answer=/运费|价格|承运|行情/.test(raw)?"台账未收录该信息，无法给出结论。":/客户|催问/.test(raw)?buildDefaultReply(ev.orderId,ev.rr,ev.meta):
-          /待办|确认事项|部门/.test(raw)?(ev.rr.pending||[]).map(p=>p.item).join("；")||"暂无待办":
-          /产能|缺口|库存|加班|版本/.test(raw)?buildCleanSummary(ev.orderId,ev.rr)+" 待批加班不计入已确认产能。":"本地规则只支持本单产能、版本、待办与回复查询。";
-
+        if (state.qaScope === "all" && /所有|全部|哪个|哪笔|汇总|最大|紧急|排名/.test(raw)) {
+          const ranked = Array.from(state.evaluations.values()).map((x) => {
+            const scs = x.rr.capacity_check?.scenarios || [];
+            const g = scs.length ? (scs[scs.length - 1].gap || 0) : 0;
+            return { id: x.orderId, st: STATUS_TEXT[x.rr.overall_status] || x.rr.overall_status, g, p: (x.rr.pending || []).length };
+          }).sort((a, b) => b.g - a.g || b.p - a.p);
+          answer = `【全库汇总】共 ${ranked.length} 笔订单，按缺口与待办优先级排序：` + ranked.map((r) => `${r.id}（${r.st}，缺口 ${fmtNum(r.g)} 件，待办 ${r.p} 项）`).join("；") + "。";
+        } else {
+          answer=/运费|价格|承运|行情/.test(raw)?"台账未收录该信息，无法给出结论。":/客户|催问/.test(raw)?buildDefaultReply(ev.orderId,ev.rr,ev.meta):
+            /待办|确认事项|部门/.test(raw)?(ev.rr.pending||[]).map(p=>p.item).join("；")||"暂无待办":
+            /产能|缺口|库存|加班|版本/.test(raw)?buildCleanSummary(ev.orderId,ev.rr)+" 待批加班不计入已确认产能。":"本地规则只支持产能、版本、待办、回复及跨单汇总查询。";
+        }
       }
 
       if(state.evaluations.get(ev.orderId)!==ev)return;
@@ -1551,7 +1856,17 @@
 
     const def = TABLE_DEFS[state.activeTable];
     document.getElementById("ledgerTableHint").textContent = `${def.title}：${def.hint}`;
-    const rows = state.tables[state.activeTable] || [];
+    const allRows = state.tables[state.activeTable] || [];
+    const lq = (document.getElementById("ledgerSearch")?.value || "").trim().toLowerCase();
+    const rows = allRows.map((r, idx) => ({ r, idx })).filter(({ r }) => {
+      if (!lq) return true;
+      if (!r) return "格式有误".includes(lq);
+      return def.cols.some((c) => {
+        const v = r[c.key] ?? "";
+        const disp = c.enumLabels ? (c.enumLabels[v] || v) : v;
+        return `${v} ${disp}`.toLowerCase().includes(lq);
+      });
+    });
 
     document.getElementById("ledgerTableWrap").innerHTML = `
       <table class="clean-table">
@@ -1563,7 +1878,7 @@
           </tr>
         </thead>
         <tbody>
-          ${rows.length ? rows.map((r, idx) => {
+          ${rows.length ? rows.map(({ r, idx }) => {
             if (!r) {
               return `<tr style="background:#fef2f2"><td>${idx + 1}</td><td colspan="${def.cols.length}" style="color:var(--err-color)">格式有误的记录行</td><td><button class="btn btn-sm btn-danger-outline" onclick="App.removeRow(${idx})">删除</button></td></tr>`;
             }
@@ -1803,16 +2118,41 @@
       preview.push(def.title+'：原 '+state.tables[tkey].length+' 行 → '+outRows.length+' 行\n'+mat.slice(1,3).map(row=>row.join(' · ').slice(0,110)).join('\n'));
       loadedNames.push(def.title);
     }
-    if(errs.length){alert('整批未写入\n'+errs.slice(0,12).join('\n'));return;}
-    if(!loadedNames.length||prior!==team.rev||!beforeWrite())return toast('请重新导入');
-    if(!confirm('导入预览 · 替换以下整张表，其他表不变。请先备份。\n\n'+preview.join('\n\n')))return;
-    Object.assign(state.tables,staged);
-    state.importErrors=[];
-    if(!await saveTables())return;
-    recompute();
-    const inp = document.getElementById("csvInput");
-    if (inp) inp.value = "";
-    toast(errs.length ? `已导入，发现 ${errs.length} 处格式问题请核查` : `成功导入：${loadedNames.join("、")}`);
+    if (errs.length) {
+      byId("importPreviewBody").innerHTML = `
+        <div class="import-err-list">
+          <b>检测到 ${errs.length} 处格式或主键问题，整批未写入，请修正后重新导入：</b>
+          <ul style="margin:6px 0 0 18px">${errs.slice(0, 20).map((e) => `<li>${esc(e)}</li>`).join("")}</ul>
+          ${errs.length > 20 ? `<div style="margin-top:6px">…另有 ${errs.length - 20} 条错误</div>` : ""}
+        </div>`;
+      byId("importModeSwitch").style.display = "none";
+      byId("btnConfirmImport").style.display = "none";
+      state.pendingImport = null;
+      byId("importPreviewModal").classList.add("open");
+      return;
+    }
+    if (!loadedNames.length || prior !== team.rev || !beforeWrite()) return toast("请重新导入");
+    state.pendingImport = { staged, keys, loadedNames, prior };
+    const blocksHtml = Object.entries(staged).map(([tk, outRows]) => {
+      const def = TABLE_DEFS[tk];
+      return `
+        <div class="import-preview-block">
+          <h4>${esc(def.title)}：原 ${state.tables[tk].length} 行 → 待导入 ${outRows.length} 行</h4>
+          <div class="table-scroll">
+            <table class="clean-table">
+              <thead><tr>${def.cols.map((c) => `<th>${esc(c.label)}</th>`).join("")}</tr></thead>
+              <tbody>
+                ${outRows.slice(0, 4).map((r) => `<tr>${def.cols.map((c) => `<td>${esc(c.enumLabels ? (c.enumLabels[r[c.key]] || r[c.key]) : (r[c.key] ?? ""))}</td>`).join("")}</tr>`).join("")}
+                ${outRows.length > 4 ? `<tr><td colspan="${def.cols.length}" style="color:var(--text-muted)">…共 ${outRows.length} 行</td></tr>` : ""}
+              </tbody>
+            </table>
+          </div>
+        </div>`;
+    }).join("");
+    byId("importPreviewBody").innerHTML = blocksHtml;
+    byId("importModeSwitch").style.display = "flex";
+    byId("btnConfirmImport").style.display = "";
+    byId("importPreviewModal").classList.add("open");
   }
 
   function downloadFile(name, text, mime = "text/csv;charset=utf-8") {
@@ -1861,16 +2201,129 @@
     toast("已导出当前台账 CSV 文件");
   }
 
-  async function loadSampleData() {
-    if(!beforeWrite())return;
-    state.tables = JSON.parse(JSON.stringify(SAMPLE_PACKAGE.tables));
-    state.orderMeta = JSON.parse(JSON.stringify(SAMPLE_PACKAGE.meta));
+  function closeImportPreview() {
+    state.pendingImport = null;
+    byId("importPreviewModal").classList.remove("open");
+  }
+
+  async function confirmImportPreview() {
+    const ctx = state.pendingImport;
+    if (!ctx) return closeImportPreview();
+    if (ctx.prior !== team.rev || !beforeWrite()) { closeImportPreview(); return toast("台账已更新，请重新导入"); }
+    const mode = document.querySelector('input[name="importMode"]:checked')?.value || "replace";
+    for (const [tk, incoming] of Object.entries(ctx.staged)) {
+      if (mode === "merge") {
+        const keyCols = ctx.keys[tk] || [];
+        const existing = (state.tables[tk] || []).slice();
+        const indexMap = new Map();
+        existing.forEach((row, i) => {
+          if (row) indexMap.set(JSON.stringify(keyCols.map((k) => row[k])), i);
+        });
+        for (const row of incoming) {
+          const k = JSON.stringify(keyCols.map((kc) => row[kc]));
+          if (indexMap.has(k)) existing[indexMap.get(k)] = row;
+          else existing.push(row);
+        }
+        state.tables[tk] = existing;
+      } else {
+        state.tables[tk] = incoming;
+      }
+    }
     state.importErrors = [];
-    state.selectedOrder = "SO-2026-01";
+    closeImportPreview();
+    if (!await saveTables()) return;
+    recompute();
+    toast(`已${mode === "merge" ? "增量合并" : "替换"}导入：${ctx.loadedNames.join("、")}`);
+  }
+
+  function buildZipBlob(entries) {
+    const enc = new TextEncoder();
+    const crcTable = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      crcTable[i] = c >>> 0;
+    }
+    const crc32 = (bytes) => {
+      let c = 0xffffffff;
+      for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    };
+    const locals = [], centrals = [];
+    let offset = 0;
+    for (const { name, content } of entries) {
+      const nameBytes = enc.encode(name);
+      const dataBytes = enc.encode("﻿" + content);
+      const crc = crc32(dataBytes);
+      const lh = new ArrayBuffer(30 + nameBytes.length);
+      const lv = new DataView(lh);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, dataBytes.length, true);
+      lv.setUint32(22, dataBytes.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      new Uint8Array(lh, 30).set(nameBytes);
+      locals.push(new Uint8Array(lh), dataBytes);
+
+      const ch = new ArrayBuffer(46 + nameBytes.length);
+      const cv = new DataView(ch);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, dataBytes.length, true);
+      cv.setUint32(24, dataBytes.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint32(42, offset, true);
+      new Uint8Array(ch, 46).set(nameBytes);
+      centrals.push(new Uint8Array(ch));
+      offset += 30 + nameBytes.length + dataBytes.length;
+    }
+    const cdSize = centrals.reduce((s, a) => s + a.length, 0);
+    const eocd = new ArrayBuffer(22);
+    const ev = new DataView(eocd);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, offset, true);
+    return new Blob([...locals, ...centrals, new Uint8Array(eocd)], { type: "application/zip" });
+  }
+
+  function exportAllZip() {
+    const entries = Object.entries(TABLE_DEFS).map(([k, def]) => ({
+      name: def.filename,
+      content: buildCsvString(def, state.tables[k] || []),
+    }));
+    const blob = buildZipBlob(entries);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `订单变更台账-${todayDateStr()}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast("已打包下载全部 5 张台账 (.zip)");
+  }
+
+  async function loadSampleData(presetKey = "default") {
+    if(!beforeWrite())return;
+    const pkg = SAMPLE_PRESETS[presetKey] || SAMPLE_PACKAGE;
+    state.tables = JSON.parse(JSON.stringify(pkg.tables));
+    state.orderMeta = JSON.parse(JSON.stringify(pkg.meta));
+    state.importErrors = [];
+    const firstId = Object.keys(pkg.meta)[0] || null;
+    state.selectedOrder = firstId;
     if(!await saveTables())return;
     recompute();
     go("orders");
-    toast("已载入 3 笔示例订单数据");
+    toast(`已载入示例场景（${Object.keys(pkg.meta).length} 笔订单）`);
   }
 
   async function clearAllData() {
@@ -1895,10 +2348,17 @@
       const nextWeek = new Date(Date.now() + 7 * 86400000);
       dueEl.value = nextWeek.toISOString().slice(0, 10);
     }
+    const nextIdx = String(getOrderIds().length + 1).padStart(2, "0");
     const idEl = document.getElementById("fmOrderId");
     if (idEl && !idEl.value) {
-      idEl.value = `SO-${todayDateStr().replace(/-/g, "")}-${String(getOrderIds().length + 1).padStart(2, "0")}`;
+      idEl.value = `SO-${todayDateStr().replace(/-/g, "")}-${nextIdx}`;
     }
+    const usedScheds = new Set((state.tables.mes || []).map((r) => r?.schedule_id));
+    const schedEl = document.getElementById("fmSchedId");
+    if (schedEl && usedScheds.has(schedEl.value.trim())) schedEl.value = `P-${nextIdx}`;
+    const usedBatches = new Set((state.tables.qms || []).map((r) => r?.batch_id));
+    const batchEl = document.getElementById("fmBatchId");
+    if (batchEl && usedBatches.has(batchEl.value.trim())) batchEl.value = `B-${nextIdx}`;
     document.getElementById("newOrderModal").classList.add("open");
   }
 
@@ -1963,24 +2423,33 @@
         schedule_id: schedId, order_id: oid, line_id: lineId, planned_version: planVer, qty: sQty, updated_at: ts,
       });
       if (!Number.isNaN(capVal) && capVal >= 0) {
-        state.tables.cap = (state.tables.cap || []).filter((c) => !c || c.line_id !== lineId);
-        state.tables.cap.push({
-          line_id: lineId, window_start: todayDateStr(), window_end: dueDate,
-          confirmed_capacity: capVal, pending_overtime: (!Number.isNaN(otVal) && otVal >= 0) ? otVal : 0,
-        });
+        const existingCap = (state.tables.cap || []).find((c) => c && c.line_id === lineId);
+        if (!existingCap) {
+          state.tables.cap.push({
+            line_id: lineId, window_start: todayDateStr(), window_end: dueDate,
+            confirmed_capacity: capVal, pending_overtime: (!Number.isNaN(otVal) && otVal >= 0) ? otVal : 0,
+          });
+        }
       }
     }
 
     if (batchId && !Number.isNaN(stockVal) && stockVal > 0) {
+      const existingBatchUsedByOther = (state.tables.wms || []).some((w) => w && w.batch_id === batchId && w.order_id !== oid);
+      if (existingBatchUsedByOther) {
+        toast(`批次号 ${batchId} 已被其他订单使用，请更换新批次号以免覆盖质检记录`, 4200);
+        restore(JSON.parse(confirmedCopy));
+        return;
+      }
       state.tables.wms.push({
         order_id: oid, sku: sku || "默认物料", batch_id: batchId,
         available_qty: stockVal, wms_hold_status: qmsStatus === "held" ? "held" : "released", recorded_at: ts,
       });
-      state.tables.qms = (state.tables.qms || []).filter((q) => !q || q.batch_id !== batchId);
-      state.tables.qms.push({
-        batch_id: batchId, hold_status: qmsStatus, record_version: 1,
-        signed_by: qmsStatus === "released" ? (qmsSigner || "质检已确认") : "", effective_at: ts, recorded_at: ts,
-      });
+      if (!(state.tables.qms || []).some((q) => q && q.batch_id === batchId)) {
+        state.tables.qms.push({
+          batch_id: batchId, hold_status: qmsStatus, record_version: 1,
+          signed_by: qmsStatus === "released" ? (qmsSigner || "质检已确认") : "", effective_at: ts, recorded_at: ts,
+        });
+      }
     }
 
     state.orderMeta[oid] = {
@@ -2002,16 +2471,122 @@
     toast(`订单 ${oid} 已保存并完成核对`);
   }
 
+  /* ---------------- 订单内快捷编辑与版本推进 ---------------- */
+  function openQuickOrderModal(mode) {
+    const ev = state.evaluations.get(state.selectedOrder);
+    if (!ev) return;
+    if (!beforeWrite()) return;
+    state.quickOrderCtx = { mode, orderId: ev.orderId };
+    if (mode === "meta") {
+      byId("quickOrderTitle").textContent = `编辑订单信息 — ${ev.orderId}`;
+      byId("quickOrderBody").innerHTML = `
+        <div class="form-2col">
+          <div class="field"><label>客户名称</label><input class="input" id="qoCustomer" value="${esc(ev.meta.customer)}"></div>
+          <div class="field"><label>产品名称</label><input class="input" id="qoProduct" value="${esc(ev.meta.product)}"></div>
+          <div class="field"><label>物料编码 (SKU)</label><input class="input" id="qoSku" value="${esc(ev.meta.sku === "—" ? "" : ev.meta.sku)}"></div>
+        </div>`;
+    } else {
+      const erpRows = (state.tables.erp || []).filter((r) => r && r.order_id === ev.orderId)
+        .sort((a, b) => (ENGINE.versionNo(a.change_version) ?? 0) - (ENGINE.versionNo(b.change_version) ?? 0));
+      const latest = erpRows[erpRows.length - 1] || {};
+      const nextNo = (ENGINE.versionNo(latest.change_version) ?? 0) + 1;
+      byId("quickOrderTitle").textContent = `新增变更版本 — ${ev.orderId}`;
+      byId("quickOrderBody").innerHTML = `
+        <div class="form-2col">
+          <div class="field"><label>新版本号 *</label><input class="input" id="qoVer" value="V${nextNo}"></div>
+          <div class="field"><label>申请数量(件) *</label><input type="number" min="1" class="input" id="qoQty" value="${esc(latest.qty || 1000)}"></div>
+          <div class="field"><label>要求交期 *</label><input type="date" class="input" id="qoDue" value="${esc(latest.due_date || todayDateStr())}"></div>
+          <div class="field"><label>审批状态 *</label>
+            <select class="select" id="qoStatus">
+              <option value="proposed">客户刚提出（待内部会签）</option>
+              <option value="countersigned">部门已会签（待正式签发）</option>
+              <option value="released">已正式签发生效</option>
+            </select>
+          </div>
+        </div>`;
+    }
+    byId("quickOrderModal").classList.add("open");
+  }
+
+  function closeQuickOrderModal() {
+    state.quickOrderCtx = null;
+    byId("quickOrderModal").classList.remove("open");
+  }
+
+  async function saveQuickOrderModal() {
+    const ctx = state.quickOrderCtx;
+    if (!ctx || !beforeWrite()) return;
+    if (ctx.mode === "meta") {
+      state.orderMeta[ctx.orderId] = {
+        customer: (byId("qoCustomer")?.value || "").trim() || "常规客户",
+        product: (byId("qoProduct")?.value || "").trim() || "常规产品",
+        sku: (byId("qoSku")?.value || "").trim() || "—",
+      };
+    } else {
+      const ver = (byId("qoVer")?.value || "").trim();
+      const qtyRaw = (byId("qoQty")?.value || "").trim();
+      const due = (byId("qoDue")?.value || "").trim();
+      const st = byId("qoStatus")?.value || "proposed";
+      if (!ver || !/^\d+$/.test(qtyRaw) || parseInt(qtyRaw, 10) <= 0 || !due) {
+        return toast("请填写完整的新版本号、正整数数量与交期");
+      }
+      if ((state.tables.erp || []).some((r) => r && r.order_id === ctx.orderId && r.change_version === ver)) {
+        return toast(`版本号 ${ver} 已存在，请使用新的版本号`);
+      }
+      const ts = nowStr().replace(" ", "T");
+      state.tables.erp.push({
+        order_id: ctx.orderId, change_version: ver, qty: parseInt(qtyRaw, 10), due_date: due,
+        status: st, released_by: st === "released" ? (team.actor || state.settings.defaultUser || "已签发") : "",
+        proposed_at: ts, entered_at: ts, released_at: st === "released" ? ts : "",
+      });
+    }
+    closeQuickOrderModal();
+    if (!await saveTables()) return;
+    recompute();
+    toast(ctx.mode === "meta" ? "订单信息已更新" : "新变更版本已保存并完成核对");
+  }
+
+  async function advanceOrderStatus() {
+    const ev = state.evaluations.get(state.selectedOrder);
+    if (!ev || !beforeWrite()) return;
+    const erpRows = (state.tables.erp || []).filter((r) => r && r.order_id === ev.orderId)
+      .sort((a, b) => (ENGINE.versionNo(a.change_version) ?? 0) - (ENGINE.versionNo(b.change_version) ?? 0));
+    const latest = erpRows[erpRows.length - 1];
+    if (!latest || latest.status === "released") return;
+    const nextStatus = latest.status === "proposed" ? "countersigned" : "released";
+    const ts = nowStr().replace(" ", "T");
+    latest.status = nextStatus;
+    latest.countersign_plan = "yes";
+    latest.countersign_sales = "yes";
+    if (nextStatus === "released") {
+      latest.released_by = team.actor || state.settings.defaultUser || "内部签发";
+      latest.released_at = ts;
+    }
+    if (!await saveTables()) return;
+    recompute();
+    toast(`订单 ${ev.orderId} ${latest.change_version} 已推进为“${VER_STATUS_TEXT[nextStatus]}”`);
+  }
+
   /* ---------------- 页面 3：确认记录 ---------------- */
   function renderRecords() {
     const q = (document.getElementById("recordSearch")?.value || "").trim().toLowerCase();
+    const df = document.getElementById("recordDecisionFilter")?.value || "all";
     const list = state.records.filter((r) => {
+      if (df === "approve" && (r.decision !== "approve" || r.final === false)) return false;
+      if (df === "reject" && r.decision !== "reject") return false;
+      if (df === "step" && r.final !== false) return false;
       if (!q) return true;
       return `${r.order_id} ${r.reviewer} ${r.dept} ${r.customer}`.toLowerCase().includes(q);
     });
+    const pager = byId("recordsPager");
+    if (pager) {
+      pager.innerHTML = (team.enabled && !sample && team.hasMoreRecords)
+        ? `<button class="btn btn-sm" onclick="App.loadMoreRecords()">加载更多历史记录</button>`
+        : "";
+    }
     const wrap = document.getElementById("recordsTableWrap");
     if (!list.length) {
-      wrap.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-muted)">暂无确认记录</div>`;
+      wrap.innerHTML = `<div style="padding:28px;text-align:center;color:var(--text-muted)">暂无匹配的确认记录</div>`;
       return;
     }
     wrap.innerHTML = `
@@ -2039,6 +2614,41 @@
     const header = "确认时间,数据版本,是否终态,订单编号,客户,产品,结果,确认人,部门,备注";
     const lines = state.records.map((r) => cols.map((k) => `"${csvCell(r[k]).replace(/"/g, '""')}"`).join(","));
     downloadFile(`订单变更确认记录-${todayDateStr()}.csv`, [header, ...lines].join("\r\n"));
+  }
+
+  async function loadMoreRecords() {
+    if (!team.enabled || !team.hasMoreRecords || !team.nextBeforeSeq) return;
+    try {
+      const res = await request(`team/decisions?limit=200&before_seq=${encodeURIComponent(team.nextBeforeSeq)}`);
+      if (Array.isArray(res.records) && res.records.length) {
+        state.records.push(...res.records);
+      }
+      team.hasMoreRecords = !!res.has_more;
+      team.nextBeforeSeq = res.next_before_seq ?? null;
+      byId("navRecordCount").textContent = String(state.records.length);
+      renderRecords();
+      toast(`已加载 ${res.records?.length || 0} 条更早的确认记录`);
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  async function changeMyPassword() {
+    const oldPw = byId("myOldPw")?.value || "";
+    const newPw = byId("myNewPw")?.value || "";
+    const confirmPw = byId("myConfirmPw")?.value || "";
+    if (!oldPw || !newPw) return toast("请填写原密码与新密码");
+    if (newPw.length < 12 || newPw.length > 256) return toast("新密码须为 12 至 256 个字符");
+    if (newPw !== confirmPw) return toast("两次输入的新密码不一致");
+    try {
+      await request("team/password", { old_password: oldPw, new_password: newPw });
+      byId("myOldPw").value = "";
+      byId("myNewPw").value = "";
+      byId("myConfirmPw").value = "";
+      toast("密码已更新，其他设备会话已自动注销");
+    } catch (err) {
+      toast(err.message);
+    }
   }
 
   /* ---------------- 页面 4：系统设置 ---------------- */
@@ -2184,10 +2794,34 @@
     },
     approval:value=>{approvalFilter=value;listPage=0;renderOrdersPage();},
     page:n=>{listPage=Math.max(0,listPage+n);renderOrdersPage();},
-    disableStaff:name=>confirm('停用 '+name+' 并注销其会话？')&&manage({name,disable:true}),
-    enableStaff:name=>confirm('重新启用账号 '+name+'？')&&manage({name,enable:true}),
-    resetStaffPassword:name=>{const p=prompt('为 '+name+' 设置新密码（12-256 位）：');if(p)manage({name,reset_password:true,password:p});},
+    disableStaff:name=>openDialog({title:'停用账号',html:`<p>确认停用账号 <b>${esc(name)}</b> 并立即注销其所有活跃会话？</p>`,okText:'确认停用',onOk:()=>{manage({name,disable:true});}}),
+    enableStaff:name=>openDialog({title:'启用账号',html:`<p>确认重新启用账号 <b>${esc(name)}</b>？</p>`,okText:'确认启用',onOk:()=>{manage({name,enable:true});}}),
+    resetStaffPassword:name=>openDialog({
+      title:`重置密码 — ${name}`,
+      html:`<div class="field"><label>新密码（12 至 256 位）</label><input type="password" class="input" id="dlgResetPw" autocomplete="new-password" placeholder="请输入至少 12 位新密码"></div>`,
+      okText:'保存新密码',
+      onOk:()=>{
+        const p=byId('dlgResetPw')?.value||'';
+        if(p.length<12||p.length>256){toast('密码须为 12 至 256 个字符');return false;}
+        manage({name,reset_password:true,password:p});
+      },
+    }),
     newStaff:()=>manage({name:byId('staffName').value,password:byId('staffPw').value,role:byId('staffRole').value}),
+    switchSamplePreset,
+    setQaScope,
+    clearQaHistory,
+    copyQaAnswer,
+    adoptQaAsReply,
+    openQuickOrderModal,
+    closeQuickOrderModal,
+    saveQuickOrderModal,
+    advanceOrderStatus,
+    closeImportPreview,
+    confirmImportPreview,
+    exportAllZip,
+    loadMoreRecords,
+    changeMyPassword,
+    closeDialog,
     
     clearAllData,
     openNewOrderModal,
@@ -2200,6 +2834,15 @@
     clearClientApiConfig,
     printSheet,
   };
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (byId("dialogModal")?.classList.contains("open")) closeDialog(false);
+    else if (byId("importPreviewModal")?.classList.contains("open")) closeImportPreview();
+    else if (byId("quickOrderModal")?.classList.contains("open")) closeQuickOrderModal();
+    else if (byId("rowModal")?.classList.contains("open")) closeRowModal();
+    else if (byId("newOrderModal")?.classList.contains("open")) closeNewOrderModal();
+  });
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();

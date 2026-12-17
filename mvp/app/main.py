@@ -35,6 +35,7 @@ from .workspace_service import (
     list_recent_calls,
     list_workspace_confirmations,
     save_workspace_confirmation,
+    validate_ask_question,
 )
 
 app = FastAPI(title="订单变更影响分析与待确认沟通系统", version=MVP_VERSION)
@@ -83,6 +84,8 @@ class WorkspaceAskRequest(BaseModel):
     order_meta: dict[str, Any] = Field(default_factory=dict)
     tables: dict[str, Any] = Field(default_factory=dict)
     errors: list[str] = Field(default_factory=list)
+    history: list[dict[str, Any]] = Field(default_factory=list)
+    scope: str = "single"
 
 
 class WorkspaceConfirmRequest(BaseModel):
@@ -152,11 +155,25 @@ def workspace_ask(req: WorkspaceAskRequest):
 
 @app.post("/api/workspace/ask-stream")
 def verified_stream(req: WorkspaceAskRequest):
-    # Only release text after the original numeric and business checks have run.
-    result = workspace_ask(req)
-    text = result.pop("answer", "")
+    # Validate fast before opening the stream so invalid inputs still return HTTP 422.
+    try:
+        validate_ask_question(req.question)
+    except WorkspaceValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    payload = req.model_dump()
+    gw = get_gateway()
 
     def events():
+        yield json.dumps({"stage": "正在核算订单台账与业务规则…"}, ensure_ascii=False) + "\n"
+        yield json.dumps({"stage": "正在调用智能模型生成答复并执行红线校验…"}, ensure_ascii=False) + "\n"
+        try:
+            result = ask_workspace_assistant(payload, gw)
+        except WorkspaceValidationError as exc:
+            yield json.dumps({"error": str(exc)}, ensure_ascii=False) + "\n"
+            return
+        text = result.pop("answer", "")
+        yield json.dumps({"stage": "校验通过，正在输出答复…"}, ensure_ascii=False) + "\n"
         for i in range(0, len(text), 32):
             yield json.dumps({"part": text[i:i + 32]}, ensure_ascii=False) + "\n"
         yield json.dumps({"done": result}, ensure_ascii=False) + "\n"

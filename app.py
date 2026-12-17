@@ -1,16 +1,40 @@
 """ModelScope 创空间全栈启动入口：挂载 Gradio 6 根路由消除白屏，并直通完整企业工作台与真实 Qwen 推理接口。"""
+import hashlib
 import inspect
 import os
 from pathlib import Path
+import shutil
 import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parent
 BUNDLE = ROOT / "app_bundle.zip"
+STAMP = ROOT / ".bundle_sha256"
 
-if BUNDLE.is_file() and not (ROOT / "mvp" / "app" / "main.py").is_file():
+
+def _ensure_bundle_extracted() -> None:
+    """按压缩包 SHA-256 自动解压或更新，避免创空间持久目录残留旧代码。"""
+    if not BUNDLE.is_file():
+        return
+    h = hashlib.sha256()
+    with BUNDLE.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    digest = h.hexdigest()
+    prev = STAMP.read_text(encoding="utf-8").strip() if STAMP.is_file() else ""
+    main_py = ROOT / "mvp" / "app" / "main.py"
+    if prev == digest and main_py.is_file():
+        return
     with zipfile.ZipFile(BUNDLE, "r") as zf:
+        for rel_dir in ("mvp/app", "mvp/static", "prototype/oc_checker", "prototype/eval"):
+            target = ROOT / rel_dir
+            if target.is_dir():
+                shutil.rmtree(target, ignore_errors=True)
         zf.extractall(ROOT)
+    STAMP.write_text(digest, encoding="utf-8")
+
+
+_ensure_bundle_extracted()
 
 MVP_DIR = ROOT / "mvp"
 os.chdir(MVP_DIR)

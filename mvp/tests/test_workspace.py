@@ -136,5 +136,52 @@ class TestWorkspaceService(unittest.TestCase):
         self.assertNotIn("保证按期交付", ans2["answer"])
 
 
+
+    def test_ask_multiturn_history_and_cross_order_scope(self):
+        tables = {
+            "erp": [
+                {"order_id": "SO-A", "change_version": "V1", "qty": 1000, "due_date": "2026-12-20", "status": "released"},
+                {"order_id": "SO-B", "change_version": "V1", "qty": 300, "due_date": "2026-12-25", "status": "released"},
+            ],
+            "mes": [
+                {"schedule_id": "P-A", "order_id": "SO-A", "planned_version": "V1", "qty": 1000, "line_id": "L1"},
+                {"schedule_id": "P-B", "order_id": "SO-B", "planned_version": "V1", "qty": 300, "line_id": "L2"},
+            ],
+            "cap": [
+                {"line_id": "L1", "confirmed_capacity": 600, "pending_overtime": 100},
+                {"line_id": "L2", "confirmed_capacity": 500, "pending_overtime": 0},
+            ],
+            "wms": [
+                {"order_id": "SO-A", "sku": "M1", "batch_id": "B-A", "available_qty": 100, "wms_hold_status": "released"},
+                {"order_id": "SO-B", "sku": "M2", "batch_id": "B-B", "available_qty": 50, "wms_hold_status": "released"},
+            ],
+            "qms": [
+                {"batch_id": "B-A", "hold_status": "released", "record_version": 1, "signed_by": "QA"},
+                {"batch_id": "B-B", "hold_status": "released", "record_version": 1, "signed_by": "QA"},
+            ],
+        }
+        fake_gw = mock.MagicMock()
+        fake_gw.kind = "fake"
+        fake_gw.model = "fake-mock"
+        fake_gw.complete.return_value = {
+            "call_id": "c3", "gateway": "fake", "model": "fake-mock",
+            "started_at": "2026-12-17T00:00:00Z", "duration_ms": 2, "ok": True,
+            "text": "所有订单中 SO-A 缺口最大（300 件），SO-B 无缺口。",
+        }
+        ans = ask_workspace_assistant(
+            {
+                "question": "所有订单中哪笔缺口最大？",
+                "order_id": "SO-B",
+                "scope": "all",
+                "history": [{"q": "先看下 SO-B 情况", "a": "SO-B 产能充足"}],
+                "tables": tables,
+            },
+            fake_gw,
+        )
+        prompt_sent = fake_gw.complete.call_args[0][2]
+        self.assertIn("跨订单汇总概览", prompt_sent)
+        self.assertIn("近期对话上下文", prompt_sent)
+        self.assertIn("SO-A", ans["answer"])
+
 if __name__ == "__main__":
     unittest.main()

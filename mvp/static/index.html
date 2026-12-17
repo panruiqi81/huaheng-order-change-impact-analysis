@@ -83,12 +83,19 @@
         </button>
         <button class="btn btn-primary" onclick="App.openNewOrderModal()">+ 新建订单</button>
       </div>
-    </header>    <div class="syncLine"><span id="syncText" aria-live="polite"></span>
+    </header>
+    <div class="syncLine">
+      <span id="syncText" aria-live="polite"></span>
+      <select id="samplePresetSelect" class="sync-select" hidden aria-label="切换示例场景" onchange="App.switchSamplePreset(this.value)">
+        <option value="default">场景：标准 3 单综合</option>
+        <option value="overload">场景：产线超载与待批加班</option>
+        <option value="partial_hold">场景：多批次部分冻结</option>
+        <option value="behind">场景：排产滞后旧版本</option>
+      </select>
       <button id="serviceBadge" onclick="App.updateService()">检测智能服务</button>
       <button id="exitSample" hidden onclick="location.reload()">退出沙盒 · 返回原数据</button>
       <button id="logoutBtn" hidden onclick="App.logout()">退出登录</button>
     </div>
-
 
     <!-- 页面 1：订单核对工作台 -->
     <main class="page-view active" id="page-orders">
@@ -102,7 +109,8 @@
           <span class="card-title">业务数据表格导入与导出</span>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn btn-sm" onclick="App.downloadTemplates()">下载 CSV 导入模板</button>
-            <button class="btn btn-sm" onclick="App.exportAllCsv()">导出当前数据</button>
+            <button class="btn btn-sm" onclick="App.exportAllZip()">打包下载 (.zip)</button>
+            <button class="btn btn-sm" onclick="App.exportAllCsv()">逐表导出 CSV</button>
             <button class="btn btn-sm" onclick="App.loadSampleData()">进入示例沙盒</button>
             <button class="btn btn-sm btn-danger-outline" onclick="App.clearAllData()">清空业务台账</button>
           </div>
@@ -110,7 +118,7 @@
         <div class="card-body">
           <div class="upload-zone" id="csvDropzone" onclick="document.getElementById('csvInput').click()">
             <input type="file" id="csvInput" accept=".csv" multiple style="display:none" onchange="App.handleFiles(this.files)">
-            <div style="font-weight:600;font-size:14px;margin-bottom:4px">选择 CSV（企业版也支持 XLSX），或将文件直接拖入此处，核对预览后再替换</div>
+            <div style="font-weight:600;font-size:14px;margin-bottom:4px">选择 CSV（企业版也支持 XLSX），或将文件直接拖入此处，可视化预览后选择替换或增量合并</div>
             <div style="font-size:12.5px;color:var(--text-muted)">支持订单变更单、排产计划、产线产能、库存批次、质检记录表格（自动识别 Excel 导出的 GBK 与 UTF-8 编码）</div>
           </div>
           <div id="importNoticeBox" style="margin-top:12px"></div>
@@ -128,7 +136,10 @@
         <div class="card-body">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap">
             <span style="font-size:13px;color:var(--text-muted)" id="ledgerTableHint"></span>
-            <button class="btn btn-sm btn-primary" onclick="App.openRowModal(-1)">+ 添加记录</button>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input type="search" class="input" id="ledgerSearch" placeholder="搜索订单号 / 产线 / 批次 / 物料…" style="width:240px" oninput="App.renderLedgerPage()">
+              <button class="btn btn-sm btn-primary" onclick="App.openRowModal(-1)">+ 添加记录</button>
+            </div>
           </div>
           <div class="table-scroll" id="ledgerTableWrap"></div>
         </div>
@@ -140,19 +151,27 @@
       <div class="card">
         <div class="card-header">
           <span class="card-title">订单变更确认记录</span>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <input type="text" class="input" id="recordSearch" placeholder="搜索订单号或确认人…" style="width:210px" oninput="App.renderRecords()">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select class="select" id="recordDecisionFilter" style="width:130px" onchange="App.renderRecords()">
+              <option value="all">全部结果</option>
+              <option value="approve">确认通过</option>
+              <option value="reject">退回修改</option>
+              <option value="step">部门会签中</option>
+            </select>
+            <input type="text" class="input" id="recordSearch" placeholder="搜索订单号 / 确认人 / 部门…" style="width:210px" oninput="App.renderRecords()">
             <button class="btn btn-sm" onclick="App.exportRecordsCsv()">导出记录 (.csv)</button>
           </div>
         </div>
         <div class="card-body">
           <div class="table-scroll" id="recordsTableWrap"></div>
+          <div id="recordsPager" style="margin-top:12px;text-align:center"></div>
         </div>
       </div>
     </main>
 
     <!-- 页面 4：系统设置 -->
-    <main class="page-view" id="page-settings">      <section id="staffPanel" class="card" hidden><div class="card-body">
+    <main class="page-view" id="page-settings">
+      <section id="staffPanel" class="card" hidden><div class="card-body">
         <h3>账号与部门</h3>
         <div class="teamGrid">
           <input class="input" id="staffName" placeholder="新账号" autocomplete="off">
@@ -163,6 +182,29 @@
         <div id="staffList"></div>
         <details><summary>操作审计 · 最近 200 条</summary><pre id="journal"></pre></details>
       </div></section>
+
+      <section id="myPasswordPanel" class="card" hidden>
+        <div class="card-header"><span class="card-title">修改当前账号密码</span></div>
+        <div class="card-body">
+          <div class="form-2col">
+            <div class="field">
+              <label>当前密码 *</label>
+              <input type="password" class="input" id="myOldPw" autocomplete="current-password" placeholder="请输入原密码">
+            </div>
+            <div class="field">
+              <label>新密码（12–256 位）*</label>
+              <input type="password" class="input" id="myNewPw" autocomplete="new-password" placeholder="请输入新密码">
+            </div>
+            <div class="field">
+              <label>确认新密码 *</label>
+              <input type="password" class="input" id="myConfirmPw" autocomplete="new-password" placeholder="再次输入新密码">
+            </div>
+          </div>
+          <div style="margin-top:12px">
+            <button class="btn btn-sm btn-primary" onclick="App.changeMyPassword()">保存新密码</button>
+          </div>
+        </div>
+      </section>
 
       <div class="card">
         <div class="card-header">
@@ -222,7 +264,7 @@
 </div>
 
 <!-- 新建订单变更弹窗 -->
-<div class="modal-mask" id="newOrderModal">
+<div class="modal-mask" id="newOrderModal" onclick="if(event.target===this)App.closeNewOrderModal()">
   <div class="modal-panel">
     <div class="modal-head">
       <span>录入订单变更信息</span>
@@ -315,7 +357,7 @@
 </div>
 
 <!-- 台账单行编辑弹窗 -->
-<div class="modal-mask" id="rowModal">
+<div class="modal-mask" id="rowModal" onclick="if(event.target===this)App.closeRowModal()">
   <div class="modal-panel">
     <div class="modal-head">
       <span id="rowModalTitle">编辑记录</span>
@@ -325,6 +367,61 @@
     <div class="modal-foot">
       <button class="btn" onclick="App.closeRowModal()">取消</button>
       <button class="btn btn-primary" onclick="App.saveRowModal()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 订单内快捷编辑/新增版本弹窗 -->
+<div class="modal-mask" id="quickOrderModal" onclick="if(event.target===this)App.closeQuickOrderModal()">
+  <div class="modal-panel">
+    <div class="modal-head">
+      <span id="quickOrderTitle">快捷操作</span>
+      <button class="btn btn-sm" onclick="App.closeQuickOrderModal()">关闭</button>
+    </div>
+    <div class="modal-content" id="quickOrderBody"></div>
+    <div class="modal-foot">
+      <button class="btn" onclick="App.closeQuickOrderModal()">取消</button>
+      <button class="btn btn-primary" onclick="App.saveQuickOrderModal()">保存并核对</button>
+    </div>
+  </div>
+</div>
+
+<!-- 表格导入可视化预览弹窗 -->
+<div class="modal-mask" id="importPreviewModal" onclick="if(event.target===this)App.closeImportPreview()">
+  <div class="modal-panel" style="max-width:780px">
+    <div class="modal-head">
+      <span>导入数据核对预览</span>
+      <button class="btn btn-sm" onclick="App.closeImportPreview()">关闭</button>
+    </div>
+    <div class="modal-content" id="importPreviewBody"></div>
+    <div class="modal-foot" style="justify-content:space-between;align-items:center;flex-wrap:wrap">
+      <div id="importModeSwitch" style="display:flex;gap:14px;font-size:13px">
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+          <input type="radio" name="importMode" value="replace" checked> 整表替换（原表清空后写入）
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+          <input type="radio" name="importMode" value="merge"> 增量合并（按业务主键更新或追加）
+        </label>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn" onclick="App.closeImportPreview()">取消</button>
+        <button class="btn btn-primary" id="btnConfirmImport" onclick="App.confirmImportPreview()">确认写入台账</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 通用站内弹窗（确认/密码重置/提示） -->
+<div class="modal-mask" id="dialogModal" onclick="if(event.target===this)App.closeDialog(false)">
+  <div class="modal-panel" style="max-width:460px">
+    <div class="modal-head">
+      <span id="dialogTitle">请确认</span>
+      <button class="btn btn-sm" onclick="App.closeDialog(false)">关闭</button>
+    </div>
+    <div class="modal-content" id="dialogBody"></div>
+    <div class="modal-foot">
+      <button class="btn" id="dialogCancelBtn" onclick="App.closeDialog(false)">取消</button>
+      <button class="btn btn-primary" id="dialogOkBtn" onclick="App.closeDialog(true)">确认</button>
     </div>
   </div>
 </div>

@@ -489,19 +489,36 @@ def _capacity_answer(question: str, rr: dict) -> str | None:
     )
 
 
-def ask_workspace_assistant(payload: dict, gateway: ModelGateway | None) -> dict:
-    raw_q = payload.get("question")
+def validate_ask_question(raw_q: object) -> str:
     if raw_q is None or not str(raw_q).strip():
         raise WorkspaceValidationError("请输入需要咨询的问题")
     question = str(raw_q).strip()
     if len(question) > MAX_QUESTION_LEN:
         raise WorkspaceValidationError(f"输入内容过长（上限 {MAX_QUESTION_LEN} 字，当前 {len(question)} 字），请精简后再提交")
-
-    # 检查纯无意义符号/控制字符输入，直接友好提示
     if not re.search(r"[\u4e00-\u9fffA-Za-z0-9]", question):
         raise WorkspaceValidationError("未能识别有效文字，请输入与订单版本、排产产能或库存批次相关的具体问题")
+    return question
+
+
+def _format_history_block(raw_history: object) -> str:
+    if not isinstance(raw_history, list) or not raw_history:
+        return ""
+    lines = []
+    for item in raw_history[-5:]:
+        if not isinstance(item, dict):
+            continue
+        q = str(item.get("q") or "").strip()[:240]
+        a = str(item.get("a") or "").strip()[:320]
+        if q and a:
+            lines.append(f"用户：{q}\n助手：{a}")
+    return ("\n【近期对话上下文（仅作指代参考，一切数据以最新台账为准）】\n" + "\n---\n".join(lines) + "\n") if lines else ""
+
+
+def ask_workspace_assistant(payload: dict, gateway: ModelGateway | None) -> dict:
+    question = validate_ask_question(payload.get("question"))
 
     order_id = str(payload.get("order_id") or "").strip()
+    scope = str(payload.get("scope") or "single").strip().lower()
     tables = payload.get("tables") if isinstance(payload.get("tables"), dict) else {}
     all_orders = sorted({
         str(r.get("order_id")).strip()
@@ -510,39 +527,62 @@ def ask_workspace_assistant(payload: dict, gateway: ModelGateway | None) -> dict
         if isinstance(r, dict) and str(r.get("order_id") or "").strip()
     })
 
+    is_cross_order = scope == "all" and len(all_orders) > 1
     target_rr = None
+    target_oid = order_id
     if not all_orders:
         context_block = "当前工作台状态：未加载任何订单数据。"
     else:
         snap = build_snapshot_from_tables(tables, payload.get("errors"))
         target_oid = order_id if order_id in all_orders else all_orders[0]
-        prioritized_orders = [target_oid] + [o for o in all_orders if o != target_oid][:7]
+        max_orders = 20 if is_cross_order else 8
+        prioritized_orders = [target_oid] + [o for o in all_orders if o != target_oid][: max_orders - 1]
         digests = []
+        ranking = []
         for oid in prioritized_orders:
             ev = oc_evaluate(snap, oid)
             if oid == target_oid:
                 target_rr = ev
             digests.append(_build_chinese_digest(oid, ev, tables))
+            scs = (ev.get("capacity_check") or {}).get("scenarios") or []
+            gap_val = (scs[-1].get("gap") or 0) if scs else 0
+            ranking.append((gap_val, oid, ev.get("overall_status"), len(ev.get("pending") or [])))
+        overview_block = ""
+        if is_cross_order:
+            ranking.sort(key=lambda x: (-x[0], x[1]))
+            total_gap = sum(x[0] for x in ranking)
+            rank_lines = "；".join(
+                f"{oid}（状态 {st}，缺口 {g} 件，待办 {pc} 项）" for g, oid, st, pc in ranking
+            )
+            overview_block = (
+                f"【跨订单汇总概览】共纳入 {len(ranking)} 笔订单，逐单最新缺口合计 {total_gap} 件。"
+                f"按缺口排序：{rank_lines}\n"
+            )
         context_block = (
             f"当前选中订单：{target_oid}\n"
+            f"问答范围：{'全部订单汇总' if is_cross_order else '当前订单为主'}\n"
             f"已录入全部订单列表：{', '.join(all_orders)}\n"
+            f"{overview_block}"
             "【各订单核对事实摘要】\n" + "\n---\n".join(digests)
         )
 
     if gateway is None:
         raise WorkspaceValidationError("当前环境未连接大模型服务，请在系统设置中配置模型密钥或启动本地模型服务")
 
+    history_block = _format_history_block(payload.get("history"))
+
     system_prompt = (
         "你是企业订单变更协同系统的智能业务助手，负责根据当前台账与核算数据回答用户的业务咨询。\n"
         "请严格遵守以下准则：\n"
         "1. 只依据下方提供的【当前台账与核算数据】以及基本业务协同原则（未签发变更不算批准、待批加班不计入可用产能、冻结或返工未检批次不计入可用库存、不得替客户做决定或擅自承诺新交期）作答；\n"
         "2. 严禁编造或猜测任何未在数据中出现的信息！如果用户询问的内容不在当前数据范围内（例如：询问未录入的订单号、商品价格、运费、原材料行情、天气、餐饮或其他无关问题），或者当前尚未加载任何订单数据，必须明确回答“当前录入的订单与台账数据中未包含该信息，无法给出结论”，并简要提示当前可查询的内容；\n"
-        "3. 回答应简洁、准确、自然流畅（建议控制在 50～200 字以内），不要输出内部字段英文变量名。"
+        "3. 回答应简洁、准确、自然流畅（建议控制在 50～240 字以内），不要输出内部字段英文变量名。"
     )
     user_prompt = (
         f"【当前台账与核算数据】\n"
         f"当前订单：{order_id or '未指定'}\n"
-        f"{context_block}\n\n"
+        f"{context_block}\n"
+        f"{history_block}\n"
         f"【用户提问】\n{question}"
     )
 
@@ -558,7 +598,8 @@ def ask_workspace_assistant(payload: dict, gateway: ModelGateway | None) -> dict
             "ok": rec["ok"],
         }
         answer_text = rec["text"].strip()
-        if target_rr is not None:
+        is_cross_query = is_cross_order and bool(re.search(r"所有|全部|哪个|哪笔|汇总|排名|对比|总计|最多|最大|跨订单|各订单", question))
+        if target_rr is not None and not is_cross_query:
             bad_ans, last_sc = _has_shortfall_contradiction(answer_text, target_rr)
             redline_hits = forbidden_hits(answer_text)
             computed = _capacity_answer(question, target_rr)

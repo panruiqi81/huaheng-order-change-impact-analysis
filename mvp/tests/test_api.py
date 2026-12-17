@@ -129,5 +129,26 @@ class TestAPI(unittest.TestCase):
         self.assertIn(bad.status_code, (409, 422))
 
 
+
+    def test_workspace_ask_stream_stages(self):
+        tables = {
+            "erp": [{"order_id": "SO-S1", "change_version": "V1", "qty": 500, "due_date": "2026-12-20", "status": "released"}],
+            "mes": [{"schedule_id": "P-S1", "order_id": "SO-S1", "planned_version": "V1", "qty": 500, "line_id": "L1"}],
+            "cap": [{"line_id": "L1", "confirmed_capacity": 400, "pending_overtime": 50}],
+            "wms": [{"order_id": "SO-S1", "sku": "M1", "batch_id": "B-S1", "available_qty": 50, "wms_hold_status": "released"}],
+            "qms": [{"batch_id": "B-S1", "hold_status": "released", "record_version": 1, "signed_by": "QA"}],
+        }
+        r = self.client.post("/api/workspace/ask-stream", json={
+            "question": "还缺多少件？", "order_id": "SO-S1", "tables": tables, "scope": "single", "history": []
+        })
+        self.assertEqual(r.status_code, 200)
+        import json as _json
+        events = [_json.loads(line) for line in r.text.splitlines() if line.strip()]
+        self.assertTrue(any("stage" in e for e in events))
+        self.assertTrue(any("part" in e for e in events))
+        self.assertTrue(any("done" in e for e in events))
+        bad = self.client.post("/api/workspace/ask-stream", json={"question": "   "})
+        self.assertEqual(bad.status_code, 422)
+
 if __name__ == "__main__":
     unittest.main()
